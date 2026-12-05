@@ -2,12 +2,13 @@
 
 [English](README.md) · **简体中文**
 
-比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek，按 **每完成一个正确任务的成本（USD）从低到高** 排名。可从四套固定题集中任选一套，各模型使用相同的题目。
+比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek，按 **每完成一个正确任务的成本（USD）从低到高** 排名。各模型使用所选题集中的相同题目。
 
 - **基础题集**有 12 道题，覆盖信息抽取、分类、推理和代码理解。[基础题集](benchmarks/tasks.json)
 - **进阶题集**有 8 道题，考查多约束推理、状态变化和代码语义。[进阶题集](benchmarks/tasks-advanced.json)
 - **工作流题集**有 4 个虚构业务案例，覆盖故障研判、迁移验收、客服政策判断和采购对账。每道题要求模型核对多份有出入的材料，给出结构化决策和对应证据。[工作流题集](benchmarks/tasks-workflows.json)
 - **长任务题集**是一个简体中文的虚构电商平台月结案例。模型分 5 个阶段核对记录、处理补发的更正，最后提交对账结果。[长任务题集](benchmarks/tasks-long.json)
+- **公开基准精选**收录 2 道 ARC-AGI-2 网格推理题和 2 道改编自 NVIDIA RULER 的纯合成题。每道题都记录来源、上游版本、许可和改编说明。[公开基准精选](benchmarks/tasks-public.json)
 
 ## 快速开始
 
@@ -23,12 +24,13 @@ node src/cli.mjs
 node src/cli.mjs --demo
 ```
 
-默认运行基础题集。可用以下命令运行进阶、工作流或长任务题集，添加 `--demo` 即可离线演示。
+默认运行基础题集。可用以下命令选择其他题集，添加 `--demo` 即可离线演示。
 
 ```sh
 node src/cli.mjs --tasks benchmarks/tasks-advanced.json
 node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
+node src/cli.mjs --tasks benchmarks/tasks-public.json
 ```
 
 只比较指定模型时，运行 `node src/cli.mjs --list-models` 查找模型 ID，再用 `--models` 传入以逗号分隔的 ID。实测时需为明确选中的每个模型配置 Key。可通过 `--catalog FILE` 和 `--tasks FILE` 指定自定义 JSON，或用 `--help` 查看其余选项。运行 `node --test` 检查项目测试。
@@ -52,4 +54,4 @@ node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
 
 ## 许可证
 
-项目采用 MIT 许可证。[许可证全文](LICENSE)
+项目代码和原创题集采用 MIT 许可证。公开基准精选沿用上游 Apache-2.0 条款及署名。[MIT 许可证](LICENSE) · [第三方来源和许可](benchmarks/THIRD_PARTY_NOTICES.md)

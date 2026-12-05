@@ -2,12 +2,13 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct task in USD**, from lowest to highest. Choose one of four fixed task suites. Every model gets the same tasks.
+Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct task in USD**, from lowest to highest. Every model gets the same tasks from the selected suite.
 
 - The **core suite** has 12 tasks covering extraction, classification, reasoning, and code comprehension. [Core suite](benchmarks/tasks.json)
 - The **advanced suite** has 8 tasks covering reasoning across multiple constraints, changes in state, and code semantics. [Advanced suite](benchmarks/tasks-advanced.json)
 - The **workflow suite** has 4 synthetic workplace cases covering incident triage, migration validation, customer support policy, and procurement reconciliation. Each case asks the model to resolve discrepancies across supplied materials and return structured decisions with supporting evidence. [Workflow suite](benchmarks/tasks-workflows.json)
 - The **long-task suite** follows a synthetic marketplace month-end close in Simplified Chinese. The model reconciles records over 5 stages, incorporates late corrections, and delivers a final reconciliation. [Long-task suite](benchmarks/tasks-long.json)
+- The **public benchmark sampler** combines 2 ARC-AGI-2 grid reasoning tasks and 2 synthetic tasks adapted from NVIDIA RULER. Each task records its source, upstream revision, license, and adaptations. [Public benchmark sampler](benchmarks/tasks-public.json)
 
 ## Quick start
 
@@ -23,12 +24,13 @@ If you have no API keys, use the offline demo. It uses simulated answers, token 
 node src/cli.mjs --demo
 ```
 
-The benchmark runs the core suite by default. Use one of the commands below for the advanced, workflow, or long-task suite. Add `--demo` to try any suite offline.
+The benchmark runs the core suite by default. Use one of the commands below to select another suite. Add `--demo` to try any suite offline.
 
 ```sh
 node src/cli.mjs --tasks benchmarks/tasks-advanced.json
 node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
+node src/cli.mjs --tasks benchmarks/tasks-public.json
 ```
 
 To choose specific models, run `node src/cli.mjs --list-models` and pass the catalog IDs to `--models` as a comma-separated list. A live run with `--models` requires keys for all selected models. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files, or run with `--help` to see the other options. Run `node --test` for the project tests.
@@ -52,4 +54,4 @@ Each task has an `id` and `category`. Provide a `prompt` and `expected` value fo
 
 ## License
 
-This project is licensed under MIT. [Full license text](LICENSE)
+Project code and original task suites are licensed under MIT. The public benchmark sampler carries its upstream Apache-2.0 terms and attribution. [MIT license](LICENSE) · [Third-party attribution](benchmarks/THIRD_PARTY_NOTICES.md)
