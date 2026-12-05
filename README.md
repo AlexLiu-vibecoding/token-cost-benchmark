@@ -9,6 +9,7 @@ Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct tas
 - The **workflow suite** has 4 synthetic workplace cases covering incident triage, migration validation, customer support policy, and procurement reconciliation. Each case asks the model to resolve discrepancies across supplied materials and return structured decisions with supporting evidence. [Workflow suite](benchmarks/tasks-workflows.json)
 - The **long-task suite** follows a synthetic marketplace month-end close in Simplified Chinese. The model reconciles records over 5 stages, incorporates late corrections, and delivers a final reconciliation. [Long-task suite](benchmarks/tasks-long.json)
 - The **public benchmark sampler** combines 2 ARC-AGI-2 grid reasoning tasks and 2 synthetic tasks adapted from NVIDIA RULER. Each task records its source, upstream revision, license, and adaptations. [Public benchmark sampler](benchmarks/tasks-public.json)
+- The **dispatch challenge** asks for an optimal route plan for three vans and 13 orders after a vehicle breakdown. The answer includes the routes, service times, and objective values. [Dispatch challenge](benchmarks/tasks-challenge.json)
 
 ## Quick start
 
@@ -31,6 +32,7 @@ node src/cli.mjs --tasks benchmarks/tasks-advanced.json
 node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
 node src/cli.mjs --tasks benchmarks/tasks-public.json
+node src/cli.mjs --tasks benchmarks/tasks-challenge.json --timeout-ms 120000
 ```
 
 To choose specific models, run `node src/cli.mjs --list-models` and pass the catalog IDs to `--models` as a comma-separated list. A live run with `--models` requires keys for all selected models. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files, or run with `--help` to see the other options. Run `node --test` for the project tests.
