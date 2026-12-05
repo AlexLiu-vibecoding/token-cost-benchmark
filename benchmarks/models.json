@@ -1,0 +1,65 @@
+{
+  "currency": "USD",
+  "models": [
+    {
+      "id": "gpt-4-1-mini",
+      "provider": "openai",
+      "model": "gpt-4.1-mini-2025-04-14",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "maxOutputTokens": 1024,
+      "pricesPerMillion": {
+        "input": 0.4,
+        "output": 1.6,
+        "cachedInput": 0.1,
+        "cacheWriteInput": 0.4
+      },
+      "pricingSource": "https://platform.openai.com/docs/models/gpt-4.1-mini",
+      "pricingNote": "Reference rate for standard on-demand text at the GPT-4.1 mini snapshot. Verify current account rates before a live run. Initial cache writes are billed as ordinary input."
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5-20251001",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "maxOutputTokens": 1024,
+      "pricesPerMillion": {
+        "input": 1,
+        "output": 5,
+        "cachedInput": 0.1,
+        "cacheWriteInput": 1.25
+      },
+      "pricingSource": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "pricingNote": "Reference rate for standard on-demand text, with five-minute cache writes. Verify current account rates before a live run."
+    },
+    {
+      "id": "gemini-2-5-flash-lite",
+      "provider": "google",
+      "model": "gemini-2.5-flash-lite",
+      "apiKeyEnv": "GEMINI_API_KEY",
+      "maxOutputTokens": 1024,
+      "pricesPerMillion": {
+        "input": 0.1,
+        "output": 0.4,
+        "cachedInput": 0.01,
+        "cacheWriteInput": 0.1
+      },
+      "pricingSource": "https://ai.google.dev/gemini-api/docs/pricing",
+      "pricingNote": "Reference rate for paid on-demand text, including billed thinking tokens in output. Verify current account rates before a live run. Cache storage is outside these token rates."
+    },
+    {
+      "id": "deepseek-flash",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "maxOutputTokens": 1024,
+      "pricesPerMillion": {
+        "input": 0.3,
+        "output": 1.2,
+        "cachedInput": 0.006,
+        "cacheWriteInput": 0.3
+      },
+      "pricingSource": "https://api-docs.deepseek.com/quick_start/pricing",
+      "pricingNote": "Published peak USD text rates checked 2026-12-05 for the rolling Flash alias. The provider lists half these rates off-peak. This catalog uses the fixed peak rate for repeatable comparisons. Use an off-peak catalog to estimate an off-peak-only run."
+    }
+  ]
+}

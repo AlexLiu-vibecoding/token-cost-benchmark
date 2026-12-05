@@ -1,0 +1,13 @@
+{
+  "name": "token-cost-benchmark",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Compare the token cost of completing the same tasks across model providers",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "demo": "node src/cli.mjs --demo",
+    "test": "node --test"
+  }
+}

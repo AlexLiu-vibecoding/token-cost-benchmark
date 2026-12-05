@@ -1,0 +1,81 @@
+{
+  "name": "bilingual-core-v1",
+  "tasks": [
+    {
+      "id": "extract-shipment",
+      "category": "extraction",
+      "prompt": "从下面的发货记录提取已发货的订单，按原文顺序返回 JSON 数组。每个对象仅含 order_id 和 tracking_id 两个字段。order_id 为字符串，tracking_id 有运单号时为字符串，未提供时为 null。只输出合法 JSON，不使用 Markdown。\n订单 A-209 已发货，运单号 SF00341。订单 A-210 待发货，预留运单号 SF00920。订单 A-214 已发货，运单号稍后补录。订单 A-216 已取消。订单 A-219 已发货，运单号 JD88232。",
+      "expected": [
+        { "order_id": "A-209", "tracking_id": "SF00341" },
+        { "order_id": "A-214", "tracking_id": null },
+        { "order_id": "A-219", "tracking_id": "JD88232" }
+      ]
+    },
+    {
+      "id": "extract-release-window",
+      "category": "extraction",
+      "prompt": "Read the release note. Return a JSON object with release_id, start_utc, and end_utc as strings. Use the final approved window and format the two times as HH:MM in 24-hour UTC. Return only valid JSON without Markdown.\nRelease R-17 was superseded by R-18. The draft R-18 window was 19:00 to 20:00 UTC. Owners approved 20:15 to 21:10 UTC for R-18 after checking the schedule. The proposed R-19 window has no approval yet.",
+      "expected": { "release_id": "R-18", "start_utc": "20:15", "end_utc": "21:10" }
+    },
+    {
+      "id": "extract-active-subscriptions",
+      "category": "extraction",
+      "prompt": "A subscription's last event determines its current status. A subscription is active if its last event is START or RESUME. Return only a JSON array of active subscription IDs in ascending lexicographic order, without Markdown.\nEvents in chronological order: C4 START, A2 START, B8 START, C4 PAUSE, A2 CANCEL, C4 RESUME, D1 START, B8 PAUSE, D1 CANCEL, B8 RESUME, E5 START.",
+      "expected": ["B8", "C4", "E5"]
+    },
+    {
+      "id": "classify-support",
+      "category": "classification",
+      "prompt": "按以下优先级给工单分类，满足多项时取最靠前的类别。SECURITY 表示可疑登录或账号被盗。BILLING 表示扣费或退款。ACCESS 表示忘记密码或无法登录。OTHER 表示以上都不符合。按工单顺序返回由类别字符串组成的 JSON 数组，只输出合法 JSON，不使用 Markdown。\n1. 昨晚有人用陌生设备登录了我的账号，我现在也无法登录。\n2. 我忘了密码，还想退回重复扣掉的月费。\n3. 我忘了密码，无法登录查看个人资料。\n4. 希望产品增加深色模式。",
+      "expected": ["SECURITY", "BILLING", "ACCESS", "OTHER"]
+    },
+    {
+      "id": "classify-inventory",
+      "category": "classification",
+      "prompt": "Classify each inventory line with the first applicable label in this order. SHORT if available is less than requested. REVIEW if available equals requested and requested is positive. IDLE if requested is zero. READY otherwise. For each line the numbers are (available, requested). Return only a valid JSON object mapping line ID to label, without Markdown.\nA: (0, 0)\nB: (3, 4)\nC: (4, 4)\nD: (5, 4)\nE: (3, 0)",
+      "expected": { "A": "IDLE", "B": "SHORT", "C": "REVIEW", "D": "READY", "E": "IDLE" }
+    },
+    {
+      "id": "classify-time-windows",
+      "category": "classification",
+      "prompt": "维护窗口是 09:30（含）至 11:00（不含），所有时间均在同一天。09:30 前为 BEFORE，窗口内为 DURING，11:00 起为 AFTER。按给出顺序返回标签字符串组成的 JSON 数组，只输出合法 JSON，不使用 Markdown。\n11:00、09:29、09:30、10:59、11:01",
+      "expected": ["AFTER", "BEFORE", "DURING", "DURING", "AFTER"]
+    },
+    {
+      "id": "calculate-order-total",
+      "category": "reasoning",
+      "prompt": "订单含 3 件单价 19 元商品、2 件单价 24 元商品和 1 件单价 11 元商品。先计算商品总价，再减 15 元优惠券。优惠后商品总价大于或等于 105 元时运费为 0 元，否则运费为 6 元。返回仅含 subtotal（优惠前商品总价）、shipping（运费）、total（含优惠与运费的实付金额）三个整数字段的 JSON 对象，只输出合法 JSON，不使用 Markdown。",
+      "expected": { "subtotal": 116, "shipping": 6, "total": 107 }
+    },
+    {
+      "id": "order-dependencies",
+      "category": "reasoning",
+      "prompt": "Schedule every job exactly once. A job can run only after all its prerequisites. Whenever multiple jobs are eligible, choose the lexicographically first job name. Return only a valid JSON array of job names in execution order, without Markdown.\nJob prerequisites: package needs compile, deploy needs test and package, lint and docs have no prerequisites, test needs compile, and compile needs lint.",
+      "expected": ["docs", "lint", "compile", "package", "test", "deploy"]
+    },
+    {
+      "id": "reconcile-stock",
+      "category": "reasoning",
+      "prompt": "Warehouse A begins with 15 units, B with 8 units, and C with 0 units. Move 5 units from A to B, then 4 from B to C. Discard 2 units from B, then receive 3 new units at C. Return a JSON object containing each warehouse's final integer quantity, using exactly the keys A, B, and C. Return only valid JSON without Markdown.",
+      "expected": { "A": 10, "B": 7, "C": 7 }
+    },
+    {
+      "id": "trace-python-loop",
+      "category": "code-understanding",
+      "prompt": "推导下列 Python 代码执行完后 total 和 kept 的值。返回仅含 total 和 kept 两个字段的 JSON 对象，只输出合法 JSON，不使用 Markdown。\nvalues = [3, -1, 4, 0, 5, 2]\ntotal = 0\nkept = []\nfor value in values:\n    if value < 0:\n        continue\n    if total + value > 9:\n        break\n    total += value\n    kept.append(value)",
+      "expected": { "total": 7, "kept": [3, 4, 0] }
+    },
+    {
+      "id": "trace-javascript-map",
+      "category": "code-understanding",
+      "prompt": "Evaluate the following JavaScript expression and return its value as valid JSON. Output only JSON without Markdown.\n[{ n: 0 }, { n: null }, {}, { n: 2 }, { n: 4 }]\n  .map((item, index) => item.n ?? index)\n  .filter((n) => n % 2 === 0)",
+      "expected": [0, 2, 2, 4]
+    },
+    {
+      "id": "trace-sql-join",
+      "category": "code-understanding",
+      "prompt": "Given customers(id) containing (1), (2), (3) and orders(customer_id, status) containing (1, 'paid'), (1, 'new'), and (2, 'new'), determine the rows produced by this SQL query. Return a JSON array of [id, paid_count] arrays in query order. Output only valid JSON without Markdown.\nSELECT c.id, COUNT(o.customer_id) AS paid_count\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'paid'\nGROUP BY c.id\nORDER BY c.id",
+      "expected": [[1, 1], [2, 0], [3, 0]]
+    }
+  ]
+}
