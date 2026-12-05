@@ -1,0 +1,273 @@
+{
+  "name": "bilingual-advanced-v1",
+  "tasks": [
+    {
+      "id": "optimize-release-portfolio",
+      "category": "optimization",
+      "prompt": "某团队要在本期发布若干独立功能。每项至多选一次。表中三列数字依次是占用工时、风险点数和基础收益。\n项 工时 风险 收益\nA 4 2 9\nB 5 3 12\nC 3 4 8\nD 6 2 13\nE 2 4 7\nF 5 3 14\nG 4 3 10\nH 3 2 8\nI 5 4 12\nJ 2 1 4\n\n可行方案须满足全部要求。\n- 选 4 至 6 项，总工时最多 18，总风险最多 14。\n- A、B 恰选一个，C、D 最多选一个。\n- 选 F 就必须选 C，选 I 就必须同时选 E 和 H，选 B 就必须选 H。\n- G、J 不能同时选。\n净收益从所选项的基础收益之和开始计算。每组两项均入选时分别调整，调整可累加。A+G 加 6，B+D 加 8，E+F 加 7，H+J 加 3，E+G 减 4。\n\n统计所有可行方案的数量，再返回排名前三的方案。按净收益降序排序，同分时总工时少的优先，仍相同时把各方案的项按字母升序连接成字符串，再按该字符串的字典序升序排序。\n只输出一个 JSON 对象，字段为 feasible（可行方案数）和 top（三个方案按名次排列的数组）。每个方案只含 selected（字母升序的字符串数组）、hours、risk、score 四个字段。后三个字段为整数。\n请直接推理，不使用工具或执行代码。",
+      "expected": {
+        "feasible": 36,
+        "top": [
+          {
+            "selected": [
+              "B",
+              "D",
+              "E",
+              "H",
+              "J"
+            ],
+            "hours": 18,
+            "risk": 12,
+            "score": 55
+          },
+          {
+            "selected": [
+              "B",
+              "D",
+              "G",
+              "H"
+            ],
+            "hours": 18,
+            "risk": 10,
+            "score": 51
+          },
+          {
+            "selected": [
+              "A",
+              "C",
+              "E",
+              "F",
+              "J"
+            ],
+            "hours": 16,
+            "risk": 14,
+            "score": 49
+          }
+        ]
+      }
+    },
+    {
+      "id": "replay-card-ledger",
+      "category": "state-tracking",
+      "prompt": "从初始入账余额 120 开始，逐行回放下表。同一时间的行按表中顺序执行。初始没有授权预留或扣款。金额均为整数。按如下规则处理每行。\n1. 处理每行前，释放到期时间小于或等于当前时间的全部授权剩余预留。释放不改入账余额。可用余额等于入账余额减去全部未到期授权的剩余预留。\n2. 事件号首次出现即记为已见，后续同号的行跳过。首次处理即使被拒绝，同号也算已见。跳过的行不列为被拒绝。\n3. auth 的引用是新授权号。只有可用余额覆盖金额才成功，成功后按该金额创建预留并记录到期时间。\n4. capture 的引用是授权号。仅当该授权的剩余预留足够时成功。把扣款额同时从剩余预留和入账余额中扣掉，并以本行事件号记录该笔成功扣款。\n5. void 的引用是授权号。有未到期且非零的剩余预留时才成功，成功后释放全部剩余预留。\n6. refund 的引用是成功扣款的事件号。只有退款额加上此前对此扣款成功退过的金额不超过原扣款额时才成功。增记入账余额，释放过的授权不恢复预留，活跃授权的剩余预留也不变。\n7. 被拒绝的行不记入账、不改预留、不建立扣款记录。\n\n时间 事件号 操作 引用 金额 到期\n1 e01 auth F 70 5\n1 e02 auth G 40 3\n2 e03 capture F 20 -\n2 e04 auth H 24 9\n3 e05 capture G 30 -\n3 e06 capture F 45 -\n4 e04 auth H 24 9\n4 e07 capture F 10 -\n4 e08 auth K 50 9\n5 e09 refund e03 15 -\n5 e10 refund e03 6 -\n6 e11 refund e03 5 -\n6 e12 auth L 25 8\n7 e13 void K - -\n7 e14 capture L 12 -\n8 e15 capture L 1 -\n8 e16 refund e14 12 -\n8 e17 auth Q 40 12\n9 e18 capture Q 10 -\n\n求最后一行处理完毕后的状态。只输出合法 JSON 对象，含 posted（入账余额）、available（可用余额）、holds（授权号到非零剩余预留金额的对象）和 rejected（按处理顺序排列的被拒绝事件号数组）。\n请直接推理，不使用工具或执行代码。",
+      "expected": {
+        "posted": 65,
+        "available": 35,
+        "holds": {
+          "Q": 30
+        },
+        "rejected": [
+          "e04",
+          "e05",
+          "e07",
+          "e10",
+          "e15"
+        ]
+      }
+    },
+    {
+      "id": "count-conditional-card-orders",
+      "category": "quantitative-reasoning",
+      "prompt": "牌堆含 8 张可区分的牌。括号内依次为颜色和牌面整数，R、B、G 表示三种不同颜色。\n(R,1) (B,2) (B,3) (R,4) (G,5) (R,6) (G,7) (B,8)\n\n均匀打乱后取前 5 张，保留顺序，位置从 1 到 5。定义事件 E 为以下四条同时成立。\n- 恰有两张 R。\n- 位置 1 和 5 的颜色不同。\n- 没有相邻的两张 B。\n- 位置 2 和 4 的牌面整数之和是偶数。\n\n定义事件 F 为位置 5 的整数大于位置 1 的整数，且位置 2、3、4 中恰有一个局部峰。某一内部位置的整数严格大于它紧挨着的前后位置的整数时，该位置是局部峰。\n\n只输出合法 JSON 对象。字段 eligible 是满足 E 的有序 5 张牌序列数，favorable 是同时满足 E 和 F 的序列数，num 和 den 是条件概率 P(F | E) 约成最简分数后的分子和分母。四个字段均为整数。\n请直接推理，不使用工具或执行代码。",
+      "expected": {
+        "eligible": 768,
+        "favorable": 286,
+        "num": 143,
+        "den": 384
+      }
+    },
+    {
+      "id": "trace-js-thenable",
+      "category": "code-understanding",
+      "prompt": "The following runs as the main ES module in Node.js 22+. Return the exact JSON array printed by setImmediate, preserving order. Reason from the prompt directly, without running code or calling tools. Return only valid JSON without Markdown.\n\nconst log = [];\nconst value = {\n  then(resolve) {\n    log.push(\"thenable\");\n    queueMicrotask(() => log.push(\"thenable:queued\"));\n    resolve(\"V\");\n  }\n};\nasync function run(name, input) {\n  log.push(name + \":start\");\n  const result = await input;\n  log.push(name + \":\" + result);\n  queueMicrotask(() => log.push(name + \":queued\"));\n}\nconst a = run(\"a\", value);\nconst b = run(\"b\", Promise.resolve(\"B\"));\nPromise.resolve()\n  .then(() => { log.push(\"chain:first\"); return value; })\n  .finally(() => {\n    log.push(\"chain:finally\");\n    return Promise.resolve().then(() => log.push(\"finally:tick\"));\n  })\n  .then(result => log.push(\"chain:\" + result));\nqueueMicrotask(() => {\n  log.push(\"queued\");\n  b.then(() => log.push(\"b:then\"));\n});\na.then(() => log.push(\"a:then\"));\nlog.push(\"sync:end\");\nsetImmediate(() => console.log(JSON.stringify(log)));",
+      "expected": [
+        "a:start",
+        "b:start",
+        "sync:end",
+        "thenable",
+        "b:B",
+        "chain:first",
+        "queued",
+        "thenable:queued",
+        "a:V",
+        "b:queued",
+        "thenable",
+        "b:then",
+        "a:queued",
+        "a:then",
+        "thenable:queued",
+        "chain:finally",
+        "finally:tick",
+        "chain:V"
+      ]
+    },
+    {
+      "id": "trace-sql-ledger-windows",
+      "category": "code-understanding",
+      "prompt": "Use SQLite semantics. Return the result of the final SELECT as a JSON array of rows in query order, with one array per row, columns in SELECT order, and SQL NULL represented by JSON null. Reason from the prompt directly, without running code or calling tools. Return only valid JSON without Markdown.\n\nCREATE TABLE accounts(id TEXT PRIMARY KEY);\nINSERT INTO accounts VALUES ('A'), ('B'), ('C'), ('D');\nCREATE TABLE events(account_id TEXT, seq INTEGER, t INTEGER, kind TEXT, cents INTEGER);\nINSERT INTO events VALUES\n  ('A',1,5,'credit',8), ('A',2,5,'hold',5), ('A',3,5,'reverse',NULL),\n  ('A',4,6,'credit',2), ('A',5,6,'credit',NULL), ('A',6,7,'hold',4),\n  ('B',7,5,'hold',4), ('B',8,5,'credit',3), ('B',9,7,'credit',5), ('B',10,7,'reverse',5),\n  ('C',11,4,'credit',9), ('C',12,8,'credit',1), ('D',13,5,'reverse',NULL);\n\nWITH scored AS (\n  SELECT *,\n    CASE kind WHEN 'credit' THEN cents WHEN 'hold' THEN -cents END AS delta\n  FROM events WHERE t BETWEEN 5 AND 7\n), steps AS (\n  SELECT *,\n    SUM(delta) OVER (PARTITION BY account_id ORDER BY t, seq\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance,\n    DENSE_RANK() OVER (PARTITION BY account_id ORDER BY t DESC) AS recent,\n    ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY t DESC, seq DESC) AS last_seq,\n    LAG(delta, 1, 0) OVER (PARTITION BY account_id ORDER BY t, seq) AS prior_delta\n  FROM scored\n)\nSELECT a.id, COUNT(s.seq), COUNT(s.delta),\n  SUM(CASE WHEN s.recent = 1 THEN s.delta END),\n  MAX(CASE WHEN s.last_seq = 1 THEN s.balance END),\n  SUM(CASE WHEN s.prior_delta < 0 AND s.delta > 0 THEN 1 ELSE 0 END)\nFROM accounts AS a LEFT JOIN steps AS s ON s.account_id = a.id\nGROUP BY a.id ORDER BY a.id;",
+      "expected": [
+        [
+          "A",
+          6,
+          4,
+          -4,
+          1,
+          0
+        ],
+        [
+          "B",
+          4,
+          3,
+          5,
+          4,
+          1
+        ],
+        [
+          "C",
+          0,
+          0,
+          null,
+          null,
+          0
+        ],
+        [
+          "D",
+          1,
+          0,
+          null,
+          null,
+          0
+        ]
+      ]
+    },
+    {
+      "id": "trace-python-reschedule-heap",
+      "category": "code-understanding",
+      "prompt": "This is Python 3.13 code. Return the JSON object printed by the program, preserving the order of the history and pending arrays. Reason from the prompt directly, without running code or calling tools. Return only valid JSON without Markdown.\n\nfrom collections import defaultdict\nfrom heapq import heappush, heappop\nimport json\n\nheap, active, history = [], {}, []\nrevision = defaultdict(int)\nfollowers = {\"A\": \"BC\", \"B\": \"D\", \"C\": \"DE\", \"D\": \"E\"}\n\ndef schedule(name, due, weight):\n    revision[name] += 1\n    active[name] = (due, weight)\n    heappush(heap, (due, -weight, name, revision[name]))\n\ndef cancel(name):\n    active.pop(name, None)\n\ndef run(now, limit):\n    while limit and heap and heap[0][0] <= now:\n        due, negative_weight, name, ticket = heappop(heap)\n        if name not in active or ticket != revision[name]:\n            continue\n        history.append([now, name, due, -negative_weight])\n        cancel(name)\n        limit -= 1\n        for follower in followers.get(name, \"\"):\n            if follower in active:\n                follower_due, follower_weight = active[follower]\n                schedule(follower, min(follower_due, due + 1), follower_weight + 1)\n\nfor entry in [(\"A\", 4, 2), (\"B\", 5, 3), (\"C\", 6, 4), (\"D\", 12, 1), (\"E\", 7, 1)]:\n    schedule(*entry)\nschedule(\"A\", 3, 1)\nschedule(\"B\", 7, 5)\nrun(3, 2)\nrun(4, 1)\ncancel(\"C\")\nschedule(\"C\", 5, 0)\nrun(5, 2)\nschedule(\"E\", 8, 9)\nschedule(\"F\", 7, 2)\nschedule(\"G\", 7, 2)\nrun(7, 1)\nrun(8, 1)\nprint(json.dumps({\"history\": history, \"pending\": [[n, *active[n]] for n in sorted(active)]}))",
+      "expected": {
+        "history": [
+          [
+            3,
+            "A",
+            3,
+            1
+          ],
+          [
+            4,
+            "B",
+            4,
+            6
+          ],
+          [
+            5,
+            "D",
+            5,
+            2
+          ],
+          [
+            5,
+            "C",
+            5,
+            0
+          ],
+          [
+            7,
+            "F",
+            7,
+            2
+          ],
+          [
+            8,
+            "G",
+            7,
+            2
+          ]
+        ],
+        "pending": [
+          [
+            "E",
+            8,
+            9
+          ]
+        ]
+      }
+    },
+    {
+      "id": "weighted-grid-regions",
+      "category": "reasoning",
+      "prompt": "An 11-by-9 grid has cells at integer coordinates 0 <= x < 11 and 0 <= y < 9, all starting at 0. Each update [x1,y1,x2,y2,delta] adds delta to every cell with x1 <= x < x2 and y1 <= y < y2. Updates add together, including negative values. After all updates, mark cells with final value at least 5. Regions of marked cells connect across shared edges only. The perimeter is the total number of marked-cell edges that border an unmarked cell or the outside of the grid.\nUpdates: [0,0,6,5,2], [4,1,11,8,1], [1,3,8,7,3], [5,0,9,5,2], [2,4,7,9,-2], [7,3,11,7,3], [0,6,5,9,2], [3,2,10,5,-1], [8,6,11,9,-2], [2,1,4,8,2], [5,4,6,7,-6], [3,0,4,2,3].\nSolve without executing code or using tools. Return only valid JSON with keys exactly_5 (count of cells with value 5), above_5 (count with value greater than 5), marked_sum (sum of final values of marked cells), region_sizes (array of region sizes sorted from largest to smallest), and perimeter.",
+      "expected": {
+        "exactly_5": 12,
+        "above_5": 8,
+        "marked_sum": 117,
+        "region_sizes": [
+          14,
+          3,
+          2,
+          1
+        ],
+        "perimeter": 44
+      }
+    },
+    {
+      "id": "ranked-ballot-transfers",
+      "category": "reasoning",
+      "prompt": "A、B、C、D、E、F 参加排序投票。每组格式是“票数:排序”，从最喜欢到最不喜欢。每轮每张票记给排序中第一位仍在场的候选人。如果该票的所有候选人都出局，则计入该轮的 exhausted（累计失效票）。某人若取得严格超过本轮有效票一半的票数，立即获胜。否则淘汰票数最低者。当前最低票并列时，比较这些候选人在紧邻前一轮的票数，淘汰前一轮票数更少者，如果仍并列或当前为首轮，就淘汰字母顺序最后者。每轮按仍在场的候选人重新计票。\n票组如下。6:AFCED、5:ABED、9:BDEF、6:BEA、7:CBE、5:CEDA、6:DBCE、5:DE、4:EFCA、4:EFA、3:FCD、4:FDB、1:F、3:C、2:D。\n请直接推理，避免执行代码或使用工具。只返回合法 JSON。顶层仅含 rounds 和 winner。rounds 按轮次排序，每一项仅含 counts（该轮仍在场的各候选人的票数对象）、exhausted（累计失效票数）和 eliminated（该轮淘汰者字母，决胜轮填 null）。winner 是获胜者字母。",
+      "expected": {
+        "rounds": [
+          {
+            "counts": {
+              "A": 11,
+              "B": 15,
+              "C": 15,
+              "D": 13,
+              "E": 8,
+              "F": 8
+            },
+            "exhausted": 0,
+            "eliminated": "F"
+          },
+          {
+            "counts": {
+              "A": 11,
+              "B": 15,
+              "C": 18,
+              "D": 17,
+              "E": 8
+            },
+            "exhausted": 1,
+            "eliminated": "E"
+          },
+          {
+            "counts": {
+              "A": 15,
+              "B": 15,
+              "C": 22,
+              "D": 17
+            },
+            "exhausted": 1,
+            "eliminated": "A"
+          },
+          {
+            "counts": {
+              "B": 20,
+              "C": 28,
+              "D": 17
+            },
+            "exhausted": 5,
+            "eliminated": "D"
+          },
+          {
+            "counts": {
+              "B": 30,
+              "C": 28
+            },
+            "exhausted": 12,
+            "eliminated": null
+          }
+        ],
+        "winner": "B"
+      }
+    }
+  ]
+}
