@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { loadEnvFile } from 'node:process';
 import { parseArgs } from 'node:util';
 import { runBenchmark, summarize } from './benchmark.mjs';
 import { loadConfig } from './config.mjs';
@@ -8,15 +9,18 @@ import { createProviderClient } from './providers.mjs';
 
 const defaultCatalog = new URL('../benchmarks/models.json', import.meta.url);
 const defaultSuite = new URL('../benchmarks/tasks.json', import.meta.url);
+const envFile = new URL('../.env', import.meta.url);
 const help = `Token Cost Benchmark (Node.js 22+)
 
 Usage:
-  node src/cli.mjs --demo
-  node --env-file=.env src/cli.mjs --live [options]
+  node src/cli.mjs [options]        Run live with the configured API keys
+  node src/cli.mjs --demo           Run offline with simulated results
   node src/cli.mjs --list-models
 
+Live mode reads .env from the project root and also accepts environment variables.
+
 Options:
-  --models IDS          Comma-separated catalog IDs (default: all)
+  --models IDS          Comma-separated catalog IDs (live default: models with keys)
   --catalog FILE        Custom model catalog JSON
   --tasks FILE          Custom task suite JSON
   --repeat N            Attempts per model and task (default: 1)
@@ -44,22 +48,22 @@ async function main(args) {
     },
   });
 
-  if (values.help || !args.length) {
+  if (values.help) {
     console.log(help);
     return;
   }
-  if ([values.demo, values.live, values['list-models']].filter(Boolean).length !== 1) {
-    throw new Error('Choose one of --demo, --live or --list-models.');
+  if ([values.demo, values.live, values['list-models']].filter(Boolean).length > 1) {
+    throw new Error('Use at most one of --demo, --live and --list-models.');
   }
   const selectedIds = values.models?.split(',').map((id) => id.trim());
   if (selectedIds && (selectedIds.some((id) => !id) || new Set(selectedIds).size !== selectedIds.length)) {
     throw new Error('--models requires a comma-separated list of unique, non-empty model IDs.');
   }
-  const { models, suite, suiteSha256 } = await loadConfig(
+  const { models: requestedModels, suite, suiteSha256 } = await loadConfig(
     values.catalog ?? defaultCatalog, values.tasks ?? defaultSuite, selectedIds,
   );
   if (values['list-models']) {
-    console.table(models.map(({ id, provider, model, apiKeyEnv }) => ({ id, provider, model, apiKeyEnv })));
+    console.table(requestedModels.map(({ id, provider, model, apiKeyEnv }) => ({ id, provider, model, apiKeyEnv })));
     return;
   }
 
@@ -71,6 +75,7 @@ async function main(args) {
   }
 
   const mode = values.demo ? 'demo' : 'live';
+  const models = values.demo ? requestedModels : selectLiveModels(requestedModels, selectedIds);
   const invoke = values.demo ? invokeDemo : liveInvoker(models, timeoutMs);
   const startedAt = new Date().toISOString();
   const output = resolve(values.out ?? `results/${mode}-${startedAt.replace(/[:.]/g, '-')}.json`);
@@ -117,10 +122,28 @@ function positiveInteger(raw, option, max = Number.MAX_SAFE_INTEGER) {
   return value;
 }
 
+function selectLiveModels(requestedModels, selectedIds) {
+  try {
+    loadEnvFile(envFile);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw new Error(`Could not load the project .env file (${error.code ?? 'invalid file'}).`);
+    }
+  }
+
+  const available = requestedModels.filter(({ apiKeyEnv }) => process.env[apiKeyEnv]?.trim());
+  const skipped = requestedModels.filter(({ apiKeyEnv }) => !process.env[apiKeyEnv]?.trim());
+  if (!available.length || (selectedIds && skipped.length)) {
+    const missingKeys = [...new Set(skipped.map(({ apiKeyEnv }) => apiKeyEnv))];
+    throw new Error(`Missing API keys: ${missingKeys.join(', ')}. Set them in .env or the environment, or use --demo for an offline run.`);
+  }
+  if (skipped.length) {
+    console.log(`Skipped models without API keys: ${skipped.map(({ id }) => id).join(', ')}`);
+  }
+  return available;
+}
+
 function liveInvoker(models, timeoutMs) {
-  const missing = [...new Set(models.map(({ apiKeyEnv }) => apiKeyEnv))]
-    .filter((name) => !process.env[name]?.trim());
-  if (missing.length) throw new Error(`Missing API keys: ${missing.join(', ')}. Use --models to select a subset.`);
   const clients = new Map(models.map(({ id, provider, apiKeyEnv }) => [
     id, createProviderClient(provider, process.env[apiKeyEnv], { timeoutMs }),
   ]));

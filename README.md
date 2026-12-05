@@ -2,26 +2,23 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Compare OpenAI, Anthropic, Google Gemini, and DeepSeek on the same tasks. Models are ranked from lowest to highest **cost per correct answer in USD**. The benchmark includes 12 tasks in English and Simplified Chinese covering extraction, classification, reasoning, and code comprehension.
+Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct answer in USD**, from lowest to highest. Every model receives the same 12 fixed, synthetic tasks checked into the repository. The English and Simplified Chinese tasks cover extraction, classification, reasoning, and code comprehension. [View the task suite](benchmarks/tasks.json)
 
 ## Quick start
 
-The benchmark runs on Node.js 22 or later without external dependencies. The offline demo uses simulated answers, token counts, and latencies so you can inspect the ranking and report format.
+The benchmark runs on Node.js 22 or later without external dependencies. For a live run, copy `.env.example` to `.env` in the project root and fill in the API keys you have. The command automatically loads `.env` and gives precedence to variables already set in your environment. By default it runs the models with configured keys. Live runs make one billable API call per task per model in each repeat.
+
+```sh
+node src/cli.mjs
+```
+
+If you have no API keys, use the offline demo. It uses simulated answers, token counts, and latencies.
 
 ```sh
 node src/cli.mjs --demo
-node src/cli.mjs --list-models
-node --test
 ```
 
-For a live run, copy `.env.example` to `.env` and set the API keys for the providers you want to compare. You can also set the same variables in your environment and omit `--env-file=.env`. Each selected model receives the same prompts, with one API call per task per repeat. Providers charge for live API calls.
-
-```sh
-node --env-file=.env src/cli.mjs --live
-node --env-file=.env src/cli.mjs --live --repeat 3 --min-accuracy 0.8 --out results/comparison.json
-```
-
-To compare a subset, pass the catalog IDs from `--list-models` to `--models` as a comma-separated list. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files. Run with `--help` to see the other options.
+To choose specific models, run `node src/cli.mjs --list-models` and pass the catalog IDs to `--models` as a comma-separated list. A live run with `--models` requires keys for all selected models. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files, or run with `--help` to see the other options. Run `node --test` for the project tests.
 
 ## Ranking and metrics
 

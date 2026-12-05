@@ -2,26 +2,23 @@
 
 [English](README.md) · **简体中文**
 
-用同一套题比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek。按 **每答对一题的成本（USD）从低到高** 排名。内置 12 道中英文题，覆盖信息抽取、分类、推理和代码理解。
+比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek，按 **每答对一题的成本（USD）从低到高** 排名。每个模型都使用仓库中固定的 12 道自编题，覆盖信息抽取、分类、推理和代码理解，包含简体中文和英文。[查看题集](benchmarks/tasks.json)
 
 ## 快速开始
 
-需要 Node.js 22 或更高版本，无需安装依赖。离线演示使用模拟的答案、用量和延迟，方便检查排名和报告格式。
+需要 Node.js 22 或更高版本，无需安装依赖。实测时，把项目根目录的 `.env.example` 复制为 `.env`，填入手头的厂商 API Key。命令会自动读取 `.env`，优先使用环境中已设置的同名变量，默认测试已配置 Key 的模型。每轮实测中，每个模型对每道题发起一次计费 API 调用。
+
+```sh
+node src/cli.mjs
+```
+
+没有 API Key 时，可以运行离线演示。演示使用模拟的答案、用量和延迟。
 
 ```sh
 node src/cli.mjs --demo
-node src/cli.mjs --list-models
-node --test
 ```
 
-实测时，把 `.env.example` 复制为 `.env`，填写要比较的厂商 API Key。也可以在环境中设置同名变量，并省略 `--env-file=.env`。每个所选模型都会收到同样的题目。每轮运行每题调用一次，实测产生 API 费用。
-
-```sh
-node --env-file=.env src/cli.mjs --live
-node --env-file=.env src/cli.mjs --live --repeat 3 --min-accuracy 0.8 --out results/comparison.json
-```
-
-只比较部分模型时，使用 `--models`，传入从 `--list-models` 查到的模型 ID，多个 ID 用逗号分隔。也可以通过 `--catalog FILE` 和 `--tasks FILE` 指定自定义 JSON。使用 `--help` 查看其余选项。
+只比较指定模型时，运行 `node src/cli.mjs --list-models` 查找模型 ID，再用 `--models` 传入以逗号分隔的 ID。实测时需为明确选中的每个模型配置 Key。可通过 `--catalog FILE` 和 `--tasks FILE` 指定自定义 JSON，或用 `--help` 查看其余选项。运行 `node --test` 检查项目测试。
 
 ## 排名和指标
 
