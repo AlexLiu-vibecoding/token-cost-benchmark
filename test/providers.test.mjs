@@ -61,3 +61,57 @@ test('uses DeepSeek cache counters and reports HTTP failures without vendor mess
     { code: 'http_429', message: 'deepseek returned HTTP 429.' },
   );
 });
+
+test('replays previous prompts and visible replies in each provider format', async () => {
+  const history = [
+    { role: 'user', content: 'Stage one' },
+    { role: 'assistant', content: '{"stage":1}', reasoning_content: 'Private text' },
+    { role: 'user', content: 'Stage two' },
+    { role: 'assistant', content: '{"stage":2}' },
+  ];
+  const messages = [
+    { role: 'user', content: 'Stage one' },
+    { role: 'assistant', content: '{"stage":1}' },
+    { role: 'user', content: 'Stage two' },
+    { role: 'assistant', content: '{"stage":2}' },
+    { role: 'user', content: request.prompt },
+  ];
+
+  for (const provider of ['openai', 'anthropic', 'google', 'deepseek']) {
+    let requestBody;
+    const invoke = createProviderClient(provider, 'fixture-key', {
+      fetchImpl: async (url, options) => {
+        requestBody = JSON.parse(options.body);
+        return new Response(null, { status: 429 });
+      },
+    });
+    await assert.rejects(invoke({ ...request, history }), { code: 'http_429' });
+    const expected = {
+      openai: { model: request.model, input: messages, max_output_tokens: 1024, store: false },
+      anthropic: { model: request.model, messages, max_tokens: 1024 },
+      google: {
+        contents: [
+          { role: 'user', parts: [{ text: 'Stage one' }] },
+          { role: 'model', parts: [{ text: '{"stage":1}' }] },
+          { role: 'user', parts: [{ text: 'Stage two' }] },
+          { role: 'model', parts: [{ text: '{"stage":2}' }] },
+          { role: 'user', parts: [{ text: request.prompt }] },
+        ],
+        generationConfig: { maxOutputTokens: 1024 },
+      },
+      deepseek: { model: request.model, messages, max_tokens: 1024 },
+    };
+    assert.deepEqual(requestBody, expected[provider], provider);
+  }
+});
+
+test('rejects incomplete or out-of-order history before issuing requests', async () => {
+  const invoke = createProviderClient('openai', 'fixture-key', {
+    fetchImpl: () => { throw new Error('Unexpected network request'); },
+  });
+  await assert.rejects(invoke({ ...request, history: [{ role: 'user', content: 'Earlier' }] }), /pairs/);
+  await assert.rejects(invoke({
+    ...request,
+    history: [{ role: 'assistant', content: 'First' }, { role: 'user', content: 'Second' }],
+  }), /alternate/);
+});

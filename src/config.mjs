@@ -42,9 +42,24 @@ export async function loadConfig(catalogPath, suitePath, selectedIds) {
   const taskIds = new Set();
   for (const task of suite.tasks) {
     if (typeof task?.id !== 'string' || !idPattern.test(task.id) || taskIds.has(task.id) ||
-        typeof task.category !== 'string' || !task.category.trim() ||
-        typeof task.prompt !== 'string' || !task.prompt.trim() || !Object.hasOwn(task, 'expected')) {
-      throw new Error('Every task needs a unique ID, a category, a prompt and an expected JSON value.');
+        typeof task.category !== 'string' || !task.category.trim()) {
+      throw new Error('Every task needs a unique ID and a category.');
+    }
+    if (Object.hasOwn(task, 'stages')) {
+      if (Object.hasOwn(task, 'prompt') || Object.hasOwn(task, 'expected') ||
+          !Array.isArray(task.stages) || task.stages.length < 2) {
+        throw new Error(`Task ${task.id} needs at least two stages in place of a top-level prompt and answer.`);
+      }
+      const stageIds = new Set();
+      for (const stage of task.stages) {
+        if (typeof stage?.id !== 'string' || !idPattern.test(stage.id) ||
+            stageIds.has(stage.id) || !hasPromptAndAnswer(stage)) {
+          throw new Error(`Each stage in ${task.id} needs a unique ID, a prompt and an expected JSON value.`);
+        }
+        stageIds.add(stage.id);
+      }
+    } else if (!hasPromptAndAnswer(task)) {
+      throw new Error(`Task ${task.id} needs a prompt and an expected JSON value.`);
     }
     taskIds.add(task.id);
   }
@@ -57,6 +72,10 @@ export async function loadConfig(catalogPath, suitePath, selectedIds) {
 
   const suiteSha256 = createHash('sha256').update(JSON.stringify(suite)).digest('hex');
   return { models, suite, suiteSha256 };
+}
+
+function hasPromptAndAnswer(item) {
+  return typeof item.prompt === 'string' && item.prompt.trim() && Object.hasOwn(item, 'expected');
 }
 
 async function readJson(path) {

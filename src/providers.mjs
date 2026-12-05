@@ -178,20 +178,23 @@ const NORMALIZERS = {
   deepseek: normalizeDeepSeek,
 };
 
-function requestFor(provider, apiKey, { model, prompt, maxOutputTokens }) {
+function requestFor(provider, apiKey, { model, prompt, messages, maxOutputTokens }) {
   const headers = { 'Content-Type': 'application/json' };
   if (provider === 'openai') {
     return {
       url: ENDPOINTS.openai,
       headers: { ...headers, Authorization: `Bearer ${apiKey}` },
-      body: { model, input: prompt, max_output_tokens: maxOutputTokens, store: false },
+      body: {
+        model, input: messages.length === 1 ? prompt : messages,
+        max_output_tokens: maxOutputTokens, store: false,
+      },
     };
   }
   if (provider === 'anthropic') {
     return {
       url: ENDPOINTS.anthropic,
       headers: { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: { model, messages: [{ role: 'user', content: prompt }], max_tokens: maxOutputTokens },
+      body: { model, messages, max_tokens: maxOutputTokens },
     };
   }
   if (provider === 'google') {
@@ -200,7 +203,10 @@ function requestFor(provider, apiKey, { model, prompt, maxOutputTokens }) {
       url: `${ENDPOINTS.google}${encodeURIComponent(modelId)}:generateContent`,
       headers: { ...headers, 'x-goog-api-key': apiKey },
       body: {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: messages.map(({ role, content }) => ({
+          role: role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: content }],
+        })),
         generationConfig: { maxOutputTokens },
       },
     };
@@ -208,8 +214,24 @@ function requestFor(provider, apiKey, { model, prompt, maxOutputTokens }) {
   return {
     url: ENDPOINTS.deepseek,
     headers: { ...headers, Authorization: `Bearer ${apiKey}` },
-    body: { model, messages: [{ role: 'user', content: prompt }], max_tokens: maxOutputTokens },
+    body: { model, messages, max_tokens: maxOutputTokens },
   };
+}
+
+function conversationMessages(history, prompt) {
+  if (!Array.isArray(history) || history.length % 2 !== 0) {
+    throw new Error('History must contain complete user and assistant pairs.');
+  }
+  const messages = [];
+  for (const [index, message] of history.entries()) {
+    const role = index % 2 === 0 ? 'user' : 'assistant';
+    if (message?.role !== role || typeof message.content !== 'string' || !message.content.trim()) {
+      throw new Error('History must alternate user and assistant messages with non-empty text.');
+    }
+    messages.push({ role, content: message.content });
+  }
+  messages.push({ role: 'user', content: prompt });
+  return messages;
 }
 
 export function createProviderClient(
@@ -227,7 +249,7 @@ export function createProviderClient(
     throw new Error('Timeout must be a positive integer no greater than 2147483647 ms.');
   }
 
-  return async function invoke({ model, prompt, maxOutputTokens }) {
+  return async function invoke({ model, prompt, history = [], maxOutputTokens }) {
     const minimumOutputTokens = provider === 'openai' ? 16 : 1;
     if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < minimumOutputTokens) {
       throw new Error(`${provider} requires maxOutputTokens of at least ${minimumOutputTokens}.`);
@@ -236,7 +258,10 @@ export function createProviderClient(
       throw new Error('A model ID and string prompt are required.');
     }
 
-    const { url, headers, body } = requestFor(provider, apiKey.trim(), { model, prompt, maxOutputTokens });
+    const messages = conversationMessages(history, prompt);
+    const { url, headers, body } = requestFor(provider, apiKey.trim(), {
+      model, prompt, messages, maxOutputTokens,
+    });
     const signal = AbortSignal.timeout(timeoutMs);
     let response;
     try {

@@ -53,3 +53,60 @@ test('scores JSON, includes wrong and truncated responses in cost, and excludes 
   assert.equal(missing.unknownCostRequests, 1);
   assert.ok(summarize(models, results, 0.8).every(({ rank }) => rank === null));
 });
+
+test('replays each model’s own replies and prices each stage while grading the entire task', async () => {
+  const models = ['complete', 'wrong', 'failed', 'truncated'].map((id) => ({
+    id, provider: 'openai', pricesPerMillion: prices,
+  }));
+  const stages = ['draft', 'revision', 'close'].map((id) => ({ id, prompt: id, expected: id }));
+  const task = { id: 'month-end', category: 'reconciliation', stages };
+  const traces = new Map();
+  const results = await runBenchmark({
+    models,
+    tasks: [task],
+    repeat: 2,
+    invoke(model, stage, history) {
+      const trace = traces.get(model.id) ?? [];
+      trace.push({ stage: stage.id, history });
+      traces.set(model.id, trace);
+      if (stage.id === 'revision' && model.id === 'failed') {
+        throw Object.assign(new Error('Provider failure'), { code: 'network_error' });
+      }
+      const answer = model.id === 'wrong' && stage.id === 'draft' ? 'wrong draft' : stage.expected;
+      return {
+        ...usage,
+        text: JSON.stringify(answer),
+        finishReason: stage.id === 'revision' && model.id === 'truncated' ? 'length' : 'stop',
+        actualModel: model.id,
+      };
+    },
+  });
+
+  assert.deepEqual(traces.get('complete').map(({ history }) => history.length), [0, 2, 4, 0, 2, 4]);
+  assert.deepEqual(traces.get('wrong')[1].history, [
+    { role: 'user', content: 'draft' },
+    { role: 'assistant', content: '"wrong draft"' },
+  ]);
+  for (const [modelId, statuses] of [
+    ['complete', ['correct', 'correct', 'correct']],
+    ['wrong', ['incorrect', 'correct', 'correct']],
+    ['failed', ['correct', 'request_error', 'skipped']],
+    ['truncated', ['correct', 'incomplete', 'skipped']],
+  ]) {
+    for (const row of results.filter((row) => row.modelId === modelId)) {
+      assert.deepEqual(row.stages.map(({ status }) => status), statuses);
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(results), /wrong draft|\btext\b/);
+  const ranking = Object.fromEntries(summarize(models, results, 0.8).map((row) => [row.modelId, row]));
+  assert.equal(ranking.complete.correct, 2);
+  assert.equal(ranking.complete.rank, 1);
+  assert.equal(ranking.complete.inputTokens, 600);
+  assert.ok(Math.abs(ranking.complete.costPerCorrectUsd - 3 * tokenCost(usage, prices)) < 1e-12);
+  assert.equal(ranking.wrong.correct, 0);
+  assert.equal(ranking.failed.unknownCostRequests, 2);
+  assert.equal(ranking.failed.knownCostUsd, 2 * tokenCost(usage, prices));
+  assert.equal(ranking.failed.rank, null);
+  assert.equal(ranking.truncated.outputTokens, 160);
+  assert.equal(ranking.truncated.unknownCostRequests, 0);
+});

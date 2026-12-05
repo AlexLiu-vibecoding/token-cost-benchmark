@@ -147,8 +147,8 @@ function liveInvoker(models, timeoutMs) {
   const clients = new Map(models.map(({ id, provider, apiKeyEnv }) => [
     id, createProviderClient(provider, process.env[apiKeyEnv], { timeoutMs }),
   ]));
-  return (model, task) => clients.get(model.id)({
-    model: model.model, prompt: task.prompt, maxOutputTokens: model.maxOutputTokens,
+  return (model, task, history) => clients.get(model.id)({
+    model: model.model, prompt: task.prompt, maxOutputTokens: model.maxOutputTokens, history,
   });
 }
 

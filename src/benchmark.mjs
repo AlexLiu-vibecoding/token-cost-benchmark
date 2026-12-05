@@ -30,17 +30,50 @@ export async function runBenchmark({ models, tasks, repeat, invoke, onResult = (
 
 async function runTask(model, task, trial, invoke) {
   const id = { modelId: model.id, taskId: task.id, category: task.category, trial };
+  if (!task.stages) {
+    const { result } = await runRequest(model, task, invoke);
+    return { ...id, ...result };
+  }
+
+  const stages = [];
+  const history = [];
+  let stop = false;
+  for (const stage of task.stages) {
+    if (stop) {
+      stages.push({ stageId: stage.id, status: 'skipped', costUsd: null });
+      continue;
+    }
+    const { result, text } = await runRequest(model, stage, invoke, history.slice());
+    stages.push({ stageId: stage.id, ...result });
+    stop = result.finishReason !== 'stop' || !text.trim();
+    if (!stop) history.push({ role: 'user', content: stage.prompt }, { role: 'assistant', content: text });
+  }
+  const failedRequest = stages.find(({ status }) => status === 'request_error');
+  const firstUnsuccessful = stages.find(({ status }) => status !== 'correct');
+  return {
+    ...id,
+    status: failedRequest?.status ?? firstUnsuccessful?.status ?? 'correct',
+    ...(failedRequest && { error: failedRequest.error }),
+    latencyMs: stages.reduce((total, stage) => total + (stage.latencyMs ?? 0), 0),
+    costUsd: failedRequest ? null : stages.reduce((total, stage) => total + (stage.costUsd ?? 0), 0),
+    stages,
+  };
+}
+
+async function runRequest(model, task, invoke, history) {
   const start = performance.now();
   let response;
   try {
-    response = await invoke(model, task);
+    response = history ? await invoke(model, task, history) : await invoke(model, task);
   } catch (error) {
     return {
-      ...id,
-      status: 'request_error',
-      latencyMs: performance.now() - start,
-      costUsd: null,
-      error: error.code ?? 'request_failed',
+      text: '',
+      result: {
+        status: 'request_error',
+        latencyMs: performance.now() - start,
+        costUsd: null,
+        error: error.code ?? 'request_failed',
+      },
     };
   }
   const { text, finishReason, actualModel, latencyMs = performance.now() - start, ...usage } = response;
@@ -54,23 +87,19 @@ async function runTask(model, task, trial, invoke) {
     }
   }
   return {
-    ...id,
-    status,
-    finishReason,
-    actualModel,
-    latencyMs,
-    usage,
-    costUsd: tokenCost(usage, model.pricesPerMillion),
+    text,
+    result: { status, finishReason, actualModel, latencyMs, usage, costUsd: tokenCost(usage, model.pricesPerMillion) },
   };
 }
 
 export function summarize(models, results, minAccuracy) {
   const summaries = models.map((model) => {
     const rows = results.filter(({ modelId }) => modelId === model.id);
-    const measured = rows.filter(({ costUsd }) => costUsd !== null);
-    const correct = measured.filter(({ status }) => status === 'correct').length;
+    const requests = rows.flatMap((row) => row.stages ?? [row]).filter(({ status }) => status !== 'skipped');
+    const measured = requests.filter(({ costUsd }) => costUsd !== null);
+    const correct = rows.filter(({ status, costUsd }) => status === 'correct' && costUsd !== null).length;
     const accuracy = correct / rows.length;
-    const unknownCostRequests = rows.length - measured.length;
+    const unknownCostRequests = requests.length - measured.length;
     const knownCostUsd = measured.reduce((total, row) => total + row.costUsd, 0);
     const costPerCorrectUsd = !unknownCostRequests && correct ? knownCostUsd / correct : null;
     const eligible = costPerCorrectUsd !== null && accuracy >= minAccuracy;
@@ -84,7 +113,7 @@ export function summarize(models, results, minAccuracy) {
     for (const row of measured) {
       for (const field of Object.keys(tokens)) tokens[field] += row.usage[field];
     }
-    const latencies = measured.map((row) => row.latencyMs).sort((a, b) => a - b);
+    const latencies = rows.filter(({ costUsd }) => costUsd !== null).map((row) => row.latencyMs).sort((a, b) => a - b);
     return {
       modelId: model.id,
       provider: model.provider,
