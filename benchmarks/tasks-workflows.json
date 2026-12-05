@@ -1,0 +1,206 @@
+{
+  "name": "bilingual-workflows-v1",
+  "tasks": [
+    {
+      "id": "cross-source-incident-handoff",
+      "category": "incident-triage",
+      "prompt": "你负责下一班的事故交接。请根据附件为虚构的预约服务 Northwind Desk 写一条结构化交接记录。当天所有时间均为 UTC。服务目标是把已确认的预约通知交给下游。应用会重试，客户端则以最终交付状态作为结果。\n\n【M1 分版本指标】每行是完整的一分钟。fail/eligible 为该分钟结束时的失败数与应交付数。14:06 的 canary 仅用于 smoke test。正常发布门卫从 14:07 起计算。当 v42 的 fail/eligible 连续两个分钟不小于 10%，且同期 v41 对应分钟均小于 5%，就以这两个分钟中的第一分钟为 onset。\nminute   v41 fail/eligible   v42 fail/eligible\n14:06    1/96                1/4\n14:07    2/96                1/20\n14:08    3/97                2/20\n14:09    1/95                3/24\n14:10    2/98                2/28\n14:11    2/98                1/25\n\n【C1 发布登记】时间为开始时间。组件名称区分大小写。\nchg-211 14:03  calendar-query  v41/v42 共用  仅调度读取池数量\nchg-212 14:05  dispatch-client v42           把出站负载由 schema 1 切换为 schema 2\nchg-213 14:08  time-normalizer v42           更新展示时区标签，序列化逻辑不变\nchg-214 14:09  metrics-pinger  v41/v42 共用  调整采样进程\n\n【P1 对照回放】校验使用同一条伪造预约数据和同一个健康的下游端点。主对照样本只改变登记的版本或负载 schema，p4 另加一次展示时区标签干预。\np1 v41/schema1 ACCEPTED       phase=validate_payload\np2 v42/schema2 FIELD_REQUIRED phase=validate_payload missing=locale\np3 v42/schema1 ACCEPTED       phase=validate_payload\np4 v42/schema2 FIELD_REQUIRED phase=validate_payload missing=locale 在时区标签恢复旧值后复测\n已确认原因需要引用发布登记中和触发因素相符的变更，并只列出判定所需的两个对照样本 ID。选择版本相同且仅负载 schema 不同的一次成功和一次失败。若同一对照在附加干预前后各有失败样本，取附加干预前的样本。\n\n【L1 值班结束前的事件摘录】下列行完整覆盖观察窗口 14:08 至 14:10:59 内受影响渠道的预约 ID，并覆盖这些 ID 在 14:13:00 之前及恰在该秒的后续状态。对每个 ID，取截至 14:13:00 的最后一条有效终态。终态只有 DELIVERED 和 FAILED，PENDING 不覆盖此前终态。若两个终态的时间相同，读取 L2 的修订记录。只统计窗口内至少出现一次 v42/FIELD_REQUIRED 且最后一条有效终态为 FAILED 的 ID。排除测试预约。\n14:08:10 a16 v42 FIELD_REQUIRED PENDING real\n14:08:17 a16 v42 FIELD_REQUIRED FAILED real\n14:09:05 a17 v42 FIELD_REQUIRED FAILED real\n14:08:31 a18 v42 FIELD_REQUIRED FAILED test\n14:09:44 a19 v42 FIELD_REQUIRED FAILED real\n14:10:01 a20 v42 TIMEOUT FAILED real\n14:10:04 a21 v42 FIELD_REQUIRED FAILED real\n14:10:04 a21 v42 FIELD_REQUIRED PENDING real\n14:10:40 a22 v42 FIELD_REQUIRED FAILED real\n14:10:42 a23 v41 TIMEOUT FAILED real\n14:11:33 a16 v41 ACCEPTED DELIVERED real\n14:12:05 a17 v42 FIELD_REQUIRED PENDING real\n14:12:06 a24 v42 FIELD_REQUIRED FAILED real\n14:13:00 a19 v41 ACCEPTED DELIVERED real\n14:13:00 a22 v41 ACCEPTED DELIVERED real\n14:13:00 a22 v42 FIELD_REQUIRED FAILED real\n14:13:02 a21 v41 ACCEPTED DELIVERED real\n\n【L2 审计修订】a22 在 14:13:00 的 DELIVERED 由联调旁路重复写入，作废。真实的 FAILED 记录有效。\n\n【R1 已批准的处置矩阵】变更与对照回放确认某个新负载 schema 在同一应用版本下单独触发校验错误时，交给 notification-oncall 执行 PIN_SCHEMA_1。若旧 schema 同样在新版本复现，交给 release-oncall 执行 PAUSE_CANARY。共享组件出错且无法归因于单一版本时，交给 platform-oncall 执行 HOLD_AND_VALIDATE。事故交接仅选择一项，随后处理未恢复预约。\n\n请根据附件直接判断，无需调用工具。只输出合法 JSON。字段严格为 onset（HH:MM）、change_id、failure_phase、evidence（两个回放 ID 按字典序）、failed_ids（按字典序）、failed_count（整数）、action、owner。",
+      "expected": {
+        "onset": "14:08",
+        "change_id": "chg-212",
+        "failure_phase": "validate_payload",
+        "evidence": [
+          "p2",
+          "p3"
+        ],
+        "failed_ids": [
+          "a17",
+          "a21",
+          "a22"
+        ],
+        "failed_count": 3,
+        "action": "PIN_SCHEMA_1",
+        "owner": "notification-oncall"
+      }
+    },
+    {
+      "id": "subscription-cutover-reconciliation",
+      "category": "data-reconciliation",
+      "prompt": "Prepare the cutover dry-run summary for a fictional subscription service. The change moves customer notification limits from the legacy quota table into a new settings store. A coordinator uses your JSON to check the planned writes and decide whether the cutover gate opens. The packet contains a signed contract, two source shards, a stale draft note, an account binding export, and an already-loaded target snapshot. Times in the extracts are UTC on the same day.\n\n[Approved contract C7, signed 09:20]\nDry-run cutoff is 12:00:00 inclusive. Keep one source record per legacy ID using the largest event timestamp at or before the cutoff. For equal timestamps keep the greatest integer revision. Identical records with an equal timestamp and revision are one record. A newer record determines eligibility even if an older record had a different status. The source extract contains the complete in-scope ID set. Work only on IDs in a source winner.\n\nTreat ACTIVE and PAUSED as live subscriptions. CLOSED explicitly removes the target row when a usable binding exists. Discard the stale quota field on a CLOSED record. A usable binding is an account binding whose effective time is at or before the cutoff, selected by greatest effective time. Equal timestamps in the export can appear across accounts, but each legacy ID has at most one effective record at each timestamp. Consider only the selected binding. BLOCKED or missing bindings cause quarantine with code NO_BINDING. For a usable binding, the target key is the account ID in that binding. Bindings selected at the cutoff are injective.\n\nFor live subscriptions, accept integer quota values from 1 to 1000 inclusive. A blank quota uses the tier default in C7. The only supported tiers are BASIC (20) and PRO (100). Unsupported tiers cause BAD_TIER, with precedence over INVALID_QUOTA. Invalid quota values cause INVALID_QUOTA. Quarantined subscriptions leave existing target rows untouched. For a healthy live record, the expected row is its bound account ID, status, and resolved quota. A matching target row needs no operation. A missing or different row becomes one upsert. Compare exact case for ID, tier and status. List deletions only for CLOSED records whose bound account currently exists in target. A target row whose legacy ID falls outside the source scope is outside this dry run.\n\nThe gate is HOLD when any IDs are quarantined or total planned mutations exceed 5. Otherwise it is GO. Every upsert and delete counts once. Calculate net_quota_delta across planned mutations as updated quotas minus replaced quotas, plus inserted quotas, minus deleted quotas. It excludes unchanged and quarantined rows. Quotas are unitless. A paused subscription retains its quota.\n\n[Legacy quota shards]\nEach row is ID | timestamp | revision | status | tier | quota, with a hyphen representing blank.\nShard R\n    L01 | 11:47:00 | 4 | ACTIVE | BASIC | 25\n    L02 | 11:49:00 | 5 | ACTIVE | PRO   | 90\n    L03 | 11:50:00 | 2 | ACTIVE | BASIC | 20\n    L04 | 11:51:00 | 7 | ACTIVE | BASIC | 10\n    L05 | 11:52:00 | 2 | ACTIVE | BASIC | 30\n    L06 | 11:59:55 | 1 | ACTIVE | GOLD  | 0\n    L07 | 11:54:00 | 5 | CLOSED | PRO   | -\n    L08 | 11:55:00 | 1 | ACTIVE | PRO   | -\n    L09 | 11:56:00 | 6 | ACTIVE | BASIC | 15\n    L10 | 11:58:00 | 1 | ACTIVE | PRO   | 1000\n    L11 | 11:59:00 | 3 | CLOSED | BASIC | 10\n\nShard S\n    L01 | 11:47:00 | 4 | ACTIVE | BASIC | 25\n    L01 | 12:00:00 | 5 | PAUSED | PRO   | -\n    L02 | 11:49:00 | 6 | ACTIVE | PRO   | 105\n    L02 | 12:00:04 | 7 | CLOSED | PRO   | -\n    L03 | 11:59:00 | 1 | CLOSED | GOLD  | 2000\n    L04 | 11:58:30 | 8 | ACTIVE | BASIC | 1001\n    L05 | 11:52:00 | 1 | PAUSED | BASIC | 40\n    L07 | 12:01:00 | 6 | ACTIVE | PRO   | 80\n    L08 | 11:55:00 | 1 | ACTIVE | PRO   | -\n    L09 | 11:53:00 | 7 | CLOSED | BASIC | -\n\n[Account bindings]\nID | effective | status | account\nL01 | 10:00:00 | OK | A01\nL02 | 10:00:00 | OK | A02\nL03 | 10:00:00 | OK | A03\nL04 | 10:00:00 | OK | A04\nL05 | 10:00:00 | OK | A05\nL05 | 11:59:30 | BLOCKED | A05\nL05 | 12:10:00 | OK | A05\nL06 | 10:00:00 | OK | A06\nL07 | 10:00:00 | OK | A07\nL08 | 10:00:00 | OK | A08\nL09 | 10:00:00 | OK | A09\nL10 | 10:00:00 | OK | A10\nL11 | 10:00:00 | OK | A11\n\n[Target snapshot]\naccount | status | quota\nA01 | ACTIVE | 25\nA02 | ACTIVE | 105\nA03 | ACTIVE | 20\nA04 | ACTIVE | 10\nA05 | ACTIVE | 30\nA06 | PAUSED | 4\nA08 | ACTIVE | 90\nA09 | PAUSED | 15\nX01 | ACTIVE | 999\n\n[Planning chat at 09:12, draft]\nA coordinator proposed PRO default quota 120 and told the team to import cutoff rows through 12:01:00. That draft preceded C7.\n\nUse the supplied materials without calling tools. Return only valid JSON with fields decision (\"GO\" or \"HOLD\"), upserts (an array of {\"account\": string, \"status\": string, \"quota\": integer} sorted by account), deletes (array of account IDs sorted by ID), quarantined (array of {\"legacy_id\": string, \"reason\": string} sorted by legacy ID), unchanged (sorted account ID array for healthy live subscriptions whose row matches), and net_quota_delta (integer).",
+      "expected": {
+        "decision": "HOLD",
+        "upserts": [
+          {
+            "account": "A01",
+            "status": "PAUSED",
+            "quota": 100
+          },
+          {
+            "account": "A08",
+            "status": "ACTIVE",
+            "quota": 100
+          },
+          {
+            "account": "A09",
+            "status": "ACTIVE",
+            "quota": 15
+          },
+          {
+            "account": "A10",
+            "status": "ACTIVE",
+            "quota": 1000
+          }
+        ],
+        "deletes": [
+          "A03"
+        ],
+        "quarantined": [
+          {
+            "legacy_id": "L04",
+            "reason": "INVALID_QUOTA"
+          },
+          {
+            "legacy_id": "L05",
+            "reason": "NO_BINDING"
+          },
+          {
+            "legacy_id": "L06",
+            "reason": "BAD_TIER"
+          }
+        ],
+        "unchanged": [
+          "A02"
+        ],
+        "net_quota_delta": 1065
+      }
+    },
+    {
+      "id": "resolve-customer-billing-case",
+      "category": "support-policy-reconciliation",
+      "prompt": "Prepare the final billing disposition for North Quay Studio in case CS-082. Review the artifacts and return only the JSON object described at the end. Use the information below and reason without calling tools. All timestamps are in UTC and all monetary amounts are integer USD cents. This case is assessed after the final events shown.\n\nApproved playbook P-14, effective May 1\n- A subscription renewal is eligible for a refund when the first authenticated cancellation request is received no more than 168 hours after renewal capture and there are at most three completed billable exports between capture and that request, inclusive. Count unique export IDs with status DONE and billable Y. Ignore sandbox exports and duplicate deliveries. The cancellation takes effect at the first valid request. Events after that request have no effect on eligibility. An earlier anonymous chat only counts if the transcript explicitly records successful verification during that interaction.\n- Accidental add-on purchases are assessed separately. A request covering the add-on must arrive no more than 48 hours after add-on capture. An add-on that has ever been activated before the request is ineligible. Activation is irreversible for the refund test. A voided add-on payment has no additional refund available.\n- Return eligible money to original tender. When a charge was funded by a card and account credit, restore the remaining amount to each original tender. Subtract only refunds in SETTLED or PENDING status and respect their recorded tender. A failed refund is retryable and reduces no amount. A previously restored credit remains restored. A drafted agent promise or an internal escalation marker doesn't authorize an extra payment or change the refund rule.\n- An account amendment can override P-14 only after both parties have signed it. Once signed, it applies to captures on or after its stated effective date. Version 4 training notes cite an older 72-hour policy. The approved playbook and active amendments govern this case.\n\nAccount amendments\nAM-8 was signed by both parties on May 10 and takes effect May 15. It extends renewal cancellation to 240 hours from capture, with the same export limit. AM-9 was signed by the customer only on May 18. The draft extends add-on cancellation to 96 hours and waives the activation condition. AM-8 has no add-on clause.\n\nPayment ledger PAY-3\nID | type | captured at | card | account credit | status\nR-15 | renewal | Jun 2 09:00 | 9600 | 2400 | CAPTURED\nX-18 | add-on | Jun 8 10:10 | 1800 | 0 | CAPTURED\nX-19 | add-on | Jun 9 11:30 | 1600 | 400 | CAPTURED\nX-20 | add-on | Jun 9 14:00 | 500 | 0 | VOIDED\nRefund case history REF-2\nR-15 card 3100 SETTLED. R-15 card 1200 FAILED. R-15 account credit 900 PENDING. The failed attempt referenced a separate processor request. No other refund or credit event exists for these four charges.\n\nSupport transcript CH-9\nJun 8 06:00, anonymous visitor writes \"cancel everything I just bought.\" Agent notes \"verification link expired; identity still unverified\" before closing.\nJun 9 09:00, verified account owner asks whether cancellation would lose saved designs. Agent records \"information request. Customer says do not cancel yet.\"\nJun 10 10:00, same verified owner writes \"Cancel my renewal and refund it. I also want refunds for all add-on purchases on the account this week.\" Case is marked for billing review.\nJun 11 08:30, agent drafts \"I'll issue a fresh full card refund for the subscription\" but does not send it.\n\nProduct events EVT-4\nJun 2 09:03 EXP-A DONE Y LIVE\nJun 3 12:00 EXP-B DONE N LIVE\nJun 4 12:30 EXP-C STARTED Y LIVE\nJun 4 12:31 EXP-C DONE Y LIVE\nJun 4 12:32 EXP-C DONE Y LIVE, duplicate delivery\nJun 6 09:00 EXP-D DONE Y SANDBOX\nJun 9 18:00 EXP-E DONE Y LIVE\nJun 9 19:00 X-19 ACTIVATED\nJun 9 19:02 X-19 ACTIVATION_REVERSED\nJun 10 10:01 EXP-F DONE Y LIVE\nJun 10 11:05 X-18 ACTIVATED\nThere are no other product or activation events.\n\nReturn an object with exactly case_id, cancel_at, export_ids, charges, totals, and renewal_evidence. Use cancel_at format YYYY-MM-DDTHH:mm:ssZ, with year 2026 for all dates. Sort export_ids and charges by ID in ascending ASCII order. Each charges item has exactly id, decision, card_cents, and credit_cents. The decision is one of APPROVE_REMAINING, DENY_LATE, DENY_ACTIVATED, ALREADY_VOIDED. Evaluate payment void status before eligibility. If both timing and activation checks fail, use DENY_LATE. The two amounts specify additional card refunds or account credits to initiate now and are zero for a charge with no approval. totals contains exactly card_cents and credit_cents as the sums of those new amounts. renewal_evidence lists the IDs, in ascending ASCII order, of the approved playbook, controlling amendment, authenticated request transcript, billing and refund ledgers, and product events used for the renewal decision.",
+      "expected": {
+        "case_id": "CS-082",
+        "cancel_at": "2026-06-10T10:00:00Z",
+        "export_ids": [
+          "EXP-A",
+          "EXP-C",
+          "EXP-E"
+        ],
+        "charges": [
+          {
+            "id": "R-15",
+            "decision": "APPROVE_REMAINING",
+            "card_cents": 6500,
+            "credit_cents": 1500
+          },
+          {
+            "id": "X-18",
+            "decision": "APPROVE_REMAINING",
+            "card_cents": 1800,
+            "credit_cents": 0
+          },
+          {
+            "id": "X-19",
+            "decision": "DENY_ACTIVATED",
+            "card_cents": 0,
+            "credit_cents": 0
+          },
+          {
+            "id": "X-20",
+            "decision": "ALREADY_VOIDED",
+            "card_cents": 0,
+            "credit_cents": 0
+          }
+        ],
+        "totals": {
+          "card_cents": 8300,
+          "credit_cents": 1500
+        },
+        "renewal_evidence": [
+          "AM-8",
+          "CH-9",
+          "EVT-4",
+          "P-14",
+          "PAY-3",
+          "REF-2"
+        ]
+      }
+    },
+    {
+      "id": "reconcile-purchase-invoice",
+      "category": "procurement-reconciliation",
+      "prompt": "你是项目 BR-42 的应付账款复核员。现在是 2026 年 11 月 30 日 17:00，所有材料都采用当地时间。请核定本期应付及留置金额，并输出规定的 JSON。材料中的供应商和单据均为虚构。金额全部使用人民币分，单价均为未税金额。请直接根据材料计算，避免执行代码或调用工具。\n\n核对规则 AP-7\n\n同一订单行可按日期分批计价。以已批准的订单和双方签署的最新变更为准，价格适用日取收货日。供应商邮件和草稿不能变更价格或数量。合格数量为截至复核时点通过质检的数量减去已完成退货数量。按同一订单行的收货日期从早到晚使用合格数量，累计不得超过批准的订购数量。早批次若已用完订单上限，后批次不再支付。不同批次的发票子行应独立匹配。\n\n同一收货批次之前已付款的数量来自实付台账。它在订单累计上限内占用合格数量，并在计算本次可付款数量时扣除。待审的草稿付款不减可付款数量。只有已过账且引用本期发票子行的贷项单可以抵减本期应付。金额型贷项只减未税金额，不减数量。数量和价差可以在同一子行同时留置。未税应付按本次可付款数量乘批准单价与发票单价中较低的一项，再减该行有效的金额型贷项。以两者中较低单价计价时，发票单价高出的部分用 PRICE 标记。只要发票数量大于本次可付款数量，就用 QTY 标记。一个子行可以有两个标记。\n\n本期每个子行应付税额等于未税应付乘该订单行适用税率，按普通四舍五入取整到一分。发票含税申报额等于发票数量乘发票单价，加上按相同规则舍入的申报税额。先分别对各行算税，再汇总。发票含税留置额等于含税申报额减含税应付额，另减该行已过账贷项的含税金额。贷项的税额单独按同一税率舍入。这样已过账的贷项不会重复计入留置。应付未税金额为零时，该行应付税额也为零。\n\n采购订单 PO-42\n行号 | 品名 | 数量 | 单价 | 税率\nA | 支架 | 24 | 4800 | 13%\nB | 线束 | 15 | 7350 | 13%\nC | 校准服务 | 3 | 20100 | 6%\nD | 样件箱 | 8 | 1120 | 13%\n\n变更单\nCO-1 双方已于 11 月 18 日签署。A 行批准数量增至 26。11 月 21 日起收货的 A 行单价改为 5100。早批次仍按旧价。\nCO-2 双方已于 11 月 24 日签署。B 行批准数量减至 14，单价维持 7350。\nCO-3 是 11 月 25 日内部草稿，拟把 C 的单价调至 21400，并把数量增至 4。\nMAIL-3 供应商称 D 行紧缺，要求本月改以 1200 单价结算，采购未回复。\n\n收货与质检台账 GR-42\n批次 | 订单行 | 收货日 | 通过质检数量 | 已完成退货数量 | 备注\nGA1 | A | 11-19 | 15 | 2 | 退货已过账\nGA2 | A | 11-22 | 14 | 0 | 不含尚待复验的两件\nGB1 | B | 11-20 | 9 | 1 | 一件退货已过账\nGB2 | B | 11-27 | 7 | 0 | 仓库拟退一件，尚未完成\nGC1 | C | 11-29 | 2 | 0 | 另有一项预约在 12-01\nGD1 | D | 11-26 | 8 | 0 | 全部验收\n收货顺序固定。无其他收货、退货或复验事件。\n\n实付台账 PAY-42\nGA1 已实付 4 件，单价 4800。GB1 已实付 2 件，单价 7350。GD1 有 3 件付款草稿，尚未过账。无其他付款。\n\n本期发票 INV-42\n子行 | 批次 | 数量 | 单价\nL1 | GA1 | 10 | 5100\nL2 | GA2 | 14 | 5100\nL3 | GB1 | 7 | 7350\nL4 | GB2 | 7 | 7450\nL5 | GC1 | 3 | 21400\nL6 | GD1 | 8 | 1120\n应收贷项 CR-42 中，CN-1 已于 11 月 30 日过账，引用 L2，未税金额 111，是包装差额补偿。CN-2 未过账，引用 L4，金额 700。CN-3 已过账，引用此前的 GA1 发票，金额 99。本期发票未预扣上述贷项，也没有额外费用。\n\n输出对象只含 invoice_id、lines、payable_cents、held_cents、posted_credit_ids。lines 按发票子行顺序，每项只含 line_id、pay_qty、net_cents、tax_cents、held_cents、holds。holds 从 PRICE、QTY 中选择，按字母升序，无留置标记时为空数组。顶层 payable_cents 是各行 net_cents 与 tax_cents 的总和。顶层 held_cents 是各行留置额总和。posted_credit_ids 只列本期实际抵减的贷项编号，按字母升序。只输出合法 JSON。",
+      "expected": {
+        "invoice_id": "INV-42",
+        "lines": [
+          {
+            "line_id": "L1",
+            "pay_qty": 9,
+            "net_cents": 43200,
+            "tax_cents": 5616,
+            "held_cents": 8814,
+            "holds": [
+              "PRICE",
+              "QTY"
+            ]
+          },
+          {
+            "line_id": "L2",
+            "pay_qty": 13,
+            "net_cents": 66189,
+            "tax_cents": 8605,
+            "held_cents": 5763,
+            "holds": [
+              "QTY"
+            ]
+          },
+          {
+            "line_id": "L3",
+            "pay_qty": 6,
+            "net_cents": 44100,
+            "tax_cents": 5733,
+            "held_cents": 8306,
+            "holds": [
+              "QTY"
+            ]
+          },
+          {
+            "line_id": "L4",
+            "pay_qty": 6,
+            "net_cents": 44100,
+            "tax_cents": 5733,
+            "held_cents": 9097,
+            "holds": [
+              "PRICE",
+              "QTY"
+            ]
+          },
+          {
+            "line_id": "L5",
+            "pay_qty": 2,
+            "net_cents": 40200,
+            "tax_cents": 2412,
+            "held_cents": 25440,
+            "holds": [
+              "PRICE",
+              "QTY"
+            ]
+          },
+          {
+            "line_id": "L6",
+            "pay_qty": 8,
+            "net_cents": 8960,
+            "tax_cents": 1165,
+            "held_cents": 0,
+            "holds": []
+          }
+        ],
+        "payable_cents": 276013,
+        "held_cents": 57420,
+        "posted_credit_ids": [
+          "CN-1"
+        ]
+      }
+    }
+  ]
+}

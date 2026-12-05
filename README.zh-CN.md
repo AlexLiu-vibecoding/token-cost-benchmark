@@ -2,7 +2,11 @@
 
 [English](README.md) · **简体中文**
 
-比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek，按 **每答对一题的成本（USD）从低到高** 排名。每次运行中，各模型使用同一套固定题目。两套题都包含简体中文和英文。**基础题集**有 12 道题，覆盖信息抽取、分类、推理和代码理解。**进阶题集**有 8 道题，考查多约束推理、状态变化和代码语义。[基础题集](benchmarks/tasks.json) · [进阶题集](benchmarks/tasks-advanced.json)
+比较 OpenAI、Anthropic、Google Gemini 和 DeepSeek，按 **每答对一题的成本（USD）从低到高** 排名。可从三套固定题集中任选一套，各模型使用相同的题目。每套题都包含简体中文和英文。
+
+- **基础题集**有 12 道题，覆盖信息抽取、分类、推理和代码理解。[基础题集](benchmarks/tasks.json)
+- **进阶题集**有 8 道题，考查多约束推理、状态变化和代码语义。[进阶题集](benchmarks/tasks-advanced.json)
+- **工作流题集**有 4 个虚构业务案例，覆盖故障研判、迁移验收、客服政策判断和采购对账。每道题要求模型核对多份有出入的材料，给出结构化决策和对应证据。[工作流题集](benchmarks/tasks-workflows.json)
 
 ## 快速开始
 
@@ -18,10 +22,11 @@ node src/cli.mjs
 node src/cli.mjs --demo
 ```
 
-默认运行基础题集。用下面的命令运行进阶题集，添加 `--demo` 即可离线演示。
+默认运行基础题集。可用以下命令运行进阶题集或工作流题集，添加 `--demo` 即可离线演示。
 
 ```sh
 node src/cli.mjs --tasks benchmarks/tasks-advanced.json
+node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 ```
 
 只比较指定模型时，运行 `node src/cli.mjs --list-models` 查找模型 ID，再用 `--models` 传入以逗号分隔的 ID。实测时需为明确选中的每个模型配置 Key。可通过 `--catalog FILE` 和 `--tasks FILE` 指定自定义 JSON，或用 `--help` 查看其余选项。运行 `node --test` 检查项目测试。
@@ -35,7 +40,7 @@ node src/cli.mjs --tasks benchmarks/tasks-advanced.json
 
 ## 自定义基准
 
-每题提供 `id`、`category`、`prompt` 和 `expected`。两套题都要求 JSON 值完全匹配，判分时忽略对象字段顺序，并保留数组元素顺序。要求模型直接输出 JSON，以便比较结构与值。比较具体业务时可使用代表性题集。[模型目录](benchmarks/models.json)
+每题提供 `id`、`category`、`prompt` 和 `expected`。所有题集都要求 JSON 值完全匹配，判分时忽略对象字段顺序，并保留数组元素顺序。要求模型直接输出 JSON，以便比较结构与值。比较具体业务时可使用代表性题集。[模型目录](benchmarks/models.json)
 
 ## 许可证
 

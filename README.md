@@ -2,7 +2,11 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct answer in USD**, from lowest to highest. Each model receives the same questions from one of two fixed suites in English and Simplified Chinese. The **core suite** has 12 tasks covering extraction, classification, reasoning, and code comprehension. The **advanced suite** has 8 tasks covering reasoning across multiple constraints, changes in state, and code semantics. [Core suite](benchmarks/tasks.json) · [Advanced suite](benchmarks/tasks-advanced.json)
+Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct answer in USD**, from lowest to highest. Choose one of three fixed task suites. Every model gets the same tasks, and each suite includes English and Simplified Chinese.
+
+- The **core suite** has 12 tasks covering extraction, classification, reasoning, and code comprehension. [Core suite](benchmarks/tasks.json)
+- The **advanced suite** has 8 tasks covering reasoning across multiple constraints, changes in state, and code semantics. [Advanced suite](benchmarks/tasks-advanced.json)
+- The **workflow suite** has 4 synthetic workplace cases covering incident triage, migration validation, customer support policy, and procurement reconciliation. Each case asks the model to resolve discrepancies across supplied materials and return structured decisions with supporting evidence. [Workflow suite](benchmarks/tasks-workflows.json)
 
 ## Quick start
 
@@ -18,10 +22,11 @@ If you have no API keys, use the offline demo. It uses simulated answers, token 
 node src/cli.mjs --demo
 ```
 
-The benchmark runs the core suite by default. To run the advanced suite, use the command below. Add `--demo` to try it offline.
+The benchmark runs the core suite by default. Use one of the commands below for the advanced or workflow suite. Add `--demo` to try either suite offline.
 
 ```sh
 node src/cli.mjs --tasks benchmarks/tasks-advanced.json
+node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 ```
 
 To choose specific models, run `node src/cli.mjs --list-models` and pass the catalog IDs to `--models` as a comma-separated list. A live run with `--models` requires keys for all selected models. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files, or run with `--help` to see the other options. Run `node --test` for the project tests.
@@ -35,7 +40,7 @@ To choose specific models, run `node src/cli.mjs --list-models` and pass the cat
 
 ## Customize the benchmark
 
-Each task has an `id`, `category`, `prompt`, and `expected` value. Both suites score exact JSON values, ignoring object property order and preserving array order. Ask models to return JSON directly so the benchmark can compare structure and values. Use a representative task suite when comparing models for your own workload. [Model catalog](benchmarks/models.json)
+Each task has an `id`, `category`, `prompt`, and `expected` value. All suites score exact JSON values, ignoring object property order and preserving array order. Ask models to return JSON directly so the benchmark can compare structure and values. Use a representative task suite when comparing models for your own workload. [Model catalog](benchmarks/models.json)
 
 ## License
 
