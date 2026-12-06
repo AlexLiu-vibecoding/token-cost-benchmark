@@ -1,0 +1,392 @@
+{
+  "name": "dispatch-replan-v1",
+  "tasks": [
+    {
+      "id": "west-side-standby",
+      "category": "dynamic-routing-optimization",
+      "source": {
+        "project": "Token Cost Benchmark",
+        "license": "MIT",
+        "description": "Original synthetic follow-up to the dispatch challenge."
+      },
+      "stages": [
+        {
+          "id": "initial-dispatch",
+          "prompt": "After a warehouse vehicle breakdown, a grocer needs a dispatch plan from one depot at (0,0). Load the three available vans before departure. Each van can run one route and must return to the depot. The times are integer minutes after 07:00.\n\nVAN DEPART RETURN_BY TOTAL_KG CHILLED_KG\nV1 0 94 37 10\nV2 4 88 33 11\nV3 9 96 32 0\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD01 -7 4 8 22 5 8 0 required\nD02 -3 8 24 42 5 7 4 required\nD03 4 8 32 54 6 10 0 required\nD04 9 4 22 46 5 8 0 required\nD05 9 -3 43 62 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 76 5 8 0 required\nD08 -7 6 29 50 5 8 3 13\nD09 1 7 26 51 4 11 0 14\nD10 6 3 35 58 5 10 5 16\nD11 8 -6 46 68 4 7 0 12\nD12 -6 -5 60 77 5 10 4 17\nD13 3 -3 66 86 4 8 0 15\n\n- Deliver every required order exactly once. Each optional order can be delivered once or skipped. Chilled kilograms are included in total kilograms. The sum of assigned total weight and the sum of assigned chilled weight must separately fit each van's limits. There is no reload or transfer of orders.\n- A van leaves at DEPART and drives directly to its first stop. The travel time for any leg, including legs to or from the depot, is |x1-x2| + |y1-y2|, plus 5 minutes if x1 < 0 and x2 > 0, plus 4 minutes if y1 > 0 and y2 < 0. Both penalties can apply on the same leg. Use the formula on the leg endpoints.\n- Service at each stop starts at max(arrival, OPEN) and must start at or before CLOSE. Leave immediately after SERVICE_MIN. From the final stop, drive straight back to the depot and arrive at or before RETURN_BY. An empty route returns at DEPART with zero driving.\n\nApply these objectives in order:\n1. Maximize the sum of bonuses from delivered optional orders.\n2. Among ties, minimize total driving minutes across vans, excluding waiting and service.\n3. Among remaining ties, minimize the latest return minute across the three vans.\n4. Among remaining ties, compare the route for V1, then V2, then V3. Compare each pair of stop sequences lexicographically by order ID, with a shorter proper prefix coming first. Choose the smaller plan.\n\nReturn only a JSON object with bonus, driveMinutes, latestReturn, skipped (optional IDs in ascending order), and routes (one object for each van, in V1, V2, V3 order). Each route object must contain exactly van, stops (IDs in visit order), serviceStarts (minutes in the corresponding order), and returnMinute.\n\nSolve using only this request. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 62,
+            "driveMinutes": 159,
+            "latestReturn": 87,
+            "skipped": [
+              "D08",
+              "D11"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D04",
+                  "D10",
+                  "D07",
+                  "D12"
+                ],
+                "serviceStarts": [
+                  22,
+                  35,
+                  57,
+                  71
+                ],
+                "returnMinute": 87
+              },
+              {
+                "van": "V2",
+                "stops": [
+                  "D01",
+                  "D02",
+                  "D06",
+                  "D13"
+                ],
+                "serviceStarts": [
+                  15,
+                  28,
+                  52,
+                  74
+                ],
+                "returnMinute": 84
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D09",
+                  "D03",
+                  "D05"
+                ],
+                "serviceStarts": [
+                  26,
+                  34,
+                  60
+                ],
+                "returnMinute": 76
+              }
+            ]
+          }
+        },
+        {
+          "id": "replan-after-breakdown",
+          "prompt": "Live dispatch update at minute 40. The actual dispatch log below is authoritative regardless of the earlier proposal. The following orders are already completed and cannot be rescheduled: V1 served D04 then D10, V2 served D01 then D02, V3 served D09 then D03. V2 has broken down. V4 is available as a reserve. The dispatcher has made all remaining stock available to the active vans at their current positions, so reassignment is allowed at minute 40. The capacity limits in the new table apply only to future deliveries. D13 was canceled.\n\nFor the revised plan, start each active van at its listed position at minute 40. Use the same travel formula and service rules as before. After its last stop each van returns to the original depot at (0,0), including a van assigned zero stops. Count all new driving, including empty returns. All times are still minutes after 07:00. Use only the outstanding orders below for required deliveries, bonus, and skipped IDs. The new tables supersede earlier availability, windows, and limits.\n\nVAN X Y RETURN_BY TOTAL_KG CHILLED_KG\nV1 6 3 96 29 10\nV3 4 8 99 30 0\nV4 -6 -1 94 24 11\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD05 9 -3 43 62 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 76 5 8 0 required\nD08 -7 6 29 50 5 8 3 13\nD11 8 -6 46 68 4 7 0 12\nD12 -6 -5 60 77 5 10 4 17\nD14 2 6 50 65 4 6 0 required\nD15 -2 5 48 65 4 7 2 18\nD16 5 -4 60 81 4 7 1 19\nD17 -5 4 65 78 5 8 3 20\nD18 6 0 70 83 3 5 0 11\n\nUse the original four objectives in the same order, with only future driving and the latest return of the three active vans. For the final lexicographic tie-break, compare V1, then V3, then V4. Return the same JSON schema as before with routes in order V1, V3, V4. Exclude completed and canceled orders from all output. Solve using only the conversation. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 80,
+            "driveMinutes": 90,
+            "latestReturn": 88,
+            "skipped": [
+              "D08",
+              "D12"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D05",
+                  "D11",
+                  "D16",
+                  "D18"
+                ],
+                "serviceStarts": [
+                  53,
+                  61,
+                  70,
+                  79
+                ],
+                "returnMinute": 88
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D14",
+                  "D07"
+                ],
+                "serviceStarts": [
+                  50,
+                  70
+                ],
+                "returnMinute": 83
+              },
+              {
+                "van": "V4",
+                "stops": [
+                  "D06",
+                  "D15",
+                  "D17"
+                ],
+                "serviceStarts": [
+                  43,
+                  61,
+                  69
+                ],
+                "returnMinute": 83
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "depot-standby",
+      "category": "dynamic-routing-optimization",
+      "source": {
+        "project": "Token Cost Benchmark",
+        "license": "MIT",
+        "description": "Original synthetic follow-up to the dispatch challenge."
+      },
+      "stages": [
+        {
+          "id": "initial-dispatch",
+          "prompt": "After a warehouse vehicle breakdown, a grocer needs a dispatch plan from one depot at (0,0). Load the three available vans before departure. Each van can run one route and must return to the depot. The times are integer minutes after 07:00.\n\nVAN DEPART RETURN_BY TOTAL_KG CHILLED_KG\nV1 0 94 37 10\nV2 4 88 33 11\nV3 9 96 32 0\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD01 -7 4 8 22 5 8 0 required\nD02 -3 8 24 42 5 7 4 required\nD03 4 8 32 54 6 10 0 required\nD04 9 4 22 46 5 8 0 required\nD05 9 -3 43 62 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 76 5 8 0 required\nD08 -7 6 29 50 5 8 3 13\nD09 1 7 26 51 4 11 0 14\nD10 6 3 35 58 5 10 5 16\nD11 8 -6 46 68 4 7 0 12\nD12 -6 -5 60 77 5 10 4 17\nD13 3 -3 66 86 4 8 0 15\n\n- Deliver every required order exactly once. Each optional order can be delivered once or skipped. Chilled kilograms are included in total kilograms. The sum of assigned total weight and the sum of assigned chilled weight must separately fit each van's limits. There is no reload or transfer of orders.\n- A van leaves at DEPART and drives directly to its first stop. The travel time for any leg, including legs to or from the depot, is |x1-x2| + |y1-y2|, plus 5 minutes if x1 < 0 and x2 > 0, plus 4 minutes if y1 > 0 and y2 < 0. Both penalties can apply on the same leg. Use the formula on the leg endpoints.\n- Service at each stop starts at max(arrival, OPEN) and must start at or before CLOSE. Leave immediately after SERVICE_MIN. From the final stop, drive straight back to the depot and arrive at or before RETURN_BY. An empty route returns at DEPART with zero driving.\n\nApply these objectives in order:\n1. Maximize the sum of bonuses from delivered optional orders.\n2. Among ties, minimize total driving minutes across vans, excluding waiting and service.\n3. Among remaining ties, minimize the latest return minute across the three vans.\n4. Among remaining ties, compare the route for V1, then V2, then V3. Compare each pair of stop sequences lexicographically by order ID, with a shorter proper prefix coming first. Choose the smaller plan.\n\nReturn only a JSON object with bonus, driveMinutes, latestReturn, skipped (optional IDs in ascending order), and routes (one object for each van, in V1, V2, V3 order). Each route object must contain exactly van, stops (IDs in visit order), serviceStarts (minutes in the corresponding order), and returnMinute.\n\nSolve using only this request. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 62,
+            "driveMinutes": 159,
+            "latestReturn": 87,
+            "skipped": [
+              "D08",
+              "D11"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D04",
+                  "D10",
+                  "D07",
+                  "D12"
+                ],
+                "serviceStarts": [
+                  22,
+                  35,
+                  57,
+                  71
+                ],
+                "returnMinute": 87
+              },
+              {
+                "van": "V2",
+                "stops": [
+                  "D01",
+                  "D02",
+                  "D06",
+                  "D13"
+                ],
+                "serviceStarts": [
+                  15,
+                  28,
+                  52,
+                  74
+                ],
+                "returnMinute": 84
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D09",
+                  "D03",
+                  "D05"
+                ],
+                "serviceStarts": [
+                  26,
+                  34,
+                  60
+                ],
+                "returnMinute": 76
+              }
+            ]
+          }
+        },
+        {
+          "id": "replan-after-breakdown",
+          "prompt": "Live dispatch update at minute 40. The actual dispatch log below is authoritative regardless of the earlier proposal. The following orders are already completed and cannot be rescheduled: V1 served D04 then D10, V2 served D01 then D02, V3 served D09 then D03. V2 has broken down. V4 is available as a reserve. The dispatcher has made all remaining stock available to the active vans at their current positions, so reassignment is allowed at minute 40. The capacity limits in the new table apply only to future deliveries. D08 was canceled. D07 has an earlier closing time. D16 has a revised bonus.\n\nFor the revised plan, start each active van at its listed position at minute 40. Use the same travel formula and service rules as before. After its last stop each van returns to the original depot at (0,0), including a van assigned zero stops. Count all new driving, including empty returns. All times are still minutes after 07:00. Use only the outstanding orders below for required deliveries, bonus, and skipped IDs. The new tables supersede earlier availability, windows, and limits.\n\nVAN X Y RETURN_BY TOTAL_KG CHILLED_KG\nV1 6 3 96 31 10\nV3 4 8 99 30 0\nV4 0 0 97 27 11\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD05 9 -3 43 62 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 71 5 8 0 required\nD11 8 -6 46 68 4 7 0 12\nD12 -6 -5 60 77 5 10 4 17\nD13 3 -3 66 86 4 8 0 15\nD14 2 6 50 65 4 6 0 required\nD15 -2 5 48 65 4 7 2 18\nD16 5 -4 60 81 4 7 1 23\nD17 -5 4 65 78 5 8 3 20\nD18 6 0 70 83 3 5 0 11\n\nUse the original four objectives in the same order, with only future driving and the latest return of the three active vans. For the final lexicographic tie-break, compare V1, then V3, then V4. Return the same JSON schema as before with routes in order V1, V3, V4. Exclude completed and canceled orders from all output. Solve using only the conversation. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 81,
+            "driveMinutes": 91,
+            "latestReturn": 89,
+            "skipped": [
+              "D12",
+              "D15"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D05",
+                  "D11",
+                  "D16",
+                  "D18"
+                ],
+                "serviceStarts": [
+                  53,
+                  61,
+                  70,
+                  79
+                ],
+                "returnMinute": 88
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D14",
+                  "D07",
+                  "D13"
+                ],
+                "serviceStarts": [
+                  50,
+                  70,
+                  79
+                ],
+                "returnMinute": 89
+              },
+              {
+                "van": "V4",
+                "stops": [
+                  "D06",
+                  "D17"
+                ],
+                "serviceStarts": [
+                  50,
+                  65
+                ],
+                "returnMinute": 79
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reduced-cold-capacity",
+      "category": "dynamic-routing-optimization",
+      "source": {
+        "project": "Token Cost Benchmark",
+        "license": "MIT",
+        "description": "Original synthetic follow-up to the dispatch challenge."
+      },
+      "stages": [
+        {
+          "id": "initial-dispatch",
+          "prompt": "After a warehouse vehicle breakdown, a grocer needs a dispatch plan from one depot at (0,0). Load the three available vans before departure. Each van can run one route and must return to the depot. The times are integer minutes after 07:00.\n\nVAN DEPART RETURN_BY TOTAL_KG CHILLED_KG\nV1 0 94 37 10\nV2 4 88 33 11\nV3 9 96 32 0\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD01 -7 4 8 22 5 8 0 required\nD02 -3 8 24 42 5 7 4 required\nD03 4 8 32 54 6 10 0 required\nD04 9 4 22 46 5 8 0 required\nD05 9 -3 43 62 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 76 5 8 0 required\nD08 -7 6 29 50 5 8 3 13\nD09 1 7 26 51 4 11 0 14\nD10 6 3 35 58 5 10 5 16\nD11 8 -6 46 68 4 7 0 12\nD12 -6 -5 60 77 5 10 4 17\nD13 3 -3 66 86 4 8 0 15\n\n- Deliver every required order exactly once. Each optional order can be delivered once or skipped. Chilled kilograms are included in total kilograms. The sum of assigned total weight and the sum of assigned chilled weight must separately fit each van's limits. There is no reload or transfer of orders.\n- A van leaves at DEPART and drives directly to its first stop. The travel time for any leg, including legs to or from the depot, is |x1-x2| + |y1-y2|, plus 5 minutes if x1 < 0 and x2 > 0, plus 4 minutes if y1 > 0 and y2 < 0. Both penalties can apply on the same leg. Use the formula on the leg endpoints.\n- Service at each stop starts at max(arrival, OPEN) and must start at or before CLOSE. Leave immediately after SERVICE_MIN. From the final stop, drive straight back to the depot and arrive at or before RETURN_BY. An empty route returns at DEPART with zero driving.\n\nApply these objectives in order:\n1. Maximize the sum of bonuses from delivered optional orders.\n2. Among ties, minimize total driving minutes across vans, excluding waiting and service.\n3. Among remaining ties, minimize the latest return minute across the three vans.\n4. Among remaining ties, compare the route for V1, then V2, then V3. Compare each pair of stop sequences lexicographically by order ID, with a shorter proper prefix coming first. Choose the smaller plan.\n\nReturn only a JSON object with bonus, driveMinutes, latestReturn, skipped (optional IDs in ascending order), and routes (one object for each van, in V1, V2, V3 order). Each route object must contain exactly van, stops (IDs in visit order), serviceStarts (minutes in the corresponding order), and returnMinute.\n\nSolve using only this request. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 62,
+            "driveMinutes": 159,
+            "latestReturn": 87,
+            "skipped": [
+              "D08",
+              "D11"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D04",
+                  "D10",
+                  "D07",
+                  "D12"
+                ],
+                "serviceStarts": [
+                  22,
+                  35,
+                  57,
+                  71
+                ],
+                "returnMinute": 87
+              },
+              {
+                "van": "V2",
+                "stops": [
+                  "D01",
+                  "D02",
+                  "D06",
+                  "D13"
+                ],
+                "serviceStarts": [
+                  15,
+                  28,
+                  52,
+                  74
+                ],
+                "returnMinute": 84
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D09",
+                  "D03",
+                  "D05"
+                ],
+                "serviceStarts": [
+                  26,
+                  34,
+                  60
+                ],
+                "returnMinute": 76
+              }
+            ]
+          }
+        },
+        {
+          "id": "replan-after-breakdown",
+          "prompt": "Live dispatch update at minute 40. The actual dispatch log below is authoritative regardless of the earlier proposal. The following orders are already completed and cannot be rescheduled: V1 served D04 then D10, V2 served D01 then D02, V3 served D09 then D03. V2 has broken down. V4 is available as a reserve. The dispatcher has made all remaining stock available to the active vans at their current positions, so reassignment is allowed at minute 40. The capacity limits in the new table apply only to future deliveries. D11 was canceled. D05 has an earlier closing time. D12 has a revised window and bonus.\n\nFor the revised plan, start each active van at its listed position at minute 40. Use the same travel formula and service rules as before. After its last stop each van returns to the original depot at (0,0), including a van assigned zero stops. Count all new driving, including empty returns. All times are still minutes after 07:00. Use only the outstanding orders below for required deliveries, bonus, and skipped IDs. The new tables supersede earlier availability, windows, and limits.\n\nVAN X Y RETURN_BY TOTAL_KG CHILLED_KG\nV1 6 3 96 29 10\nV3 4 8 99 28 0\nV4 -7 1 94 25 8\n\nORDER X Y OPEN CLOSE SERVICE_MIN TOTAL_KG CHILLED_KG BONUS\nD05 9 -3 43 60 4 9 0 required\nD06 -8 -2 37 59 5 8 6 required\nD07 2 -6 57 76 5 8 0 required\nD08 -7 6 29 50 5 8 3 13\nD12 -6 -5 64 75 5 10 4 22\nD13 3 -3 66 86 4 8 0 15\nD14 2 6 50 65 4 6 0 required\nD15 -2 5 48 65 4 7 2 18\nD16 5 -4 60 81 4 7 1 19\nD17 -5 4 65 78 5 8 3 20\nD18 6 0 70 83 3 5 0 11\n\nUse the original four objectives in the same order, with only future driving and the latest return of the three active vans. For the final lexicographic tie-break, compare V1, then V3, then V4. Return the same JSON schema as before with routes in order V1, V3, V4. Exclude completed and canceled orders from all output. Solve using only the conversation. Do not call tools or execute code.",
+          "expected": {
+            "bonus": 83,
+            "driveMinutes": 104,
+            "latestReturn": 93,
+            "skipped": [
+              "D08",
+              "D12"
+            ],
+            "routes": [
+              {
+                "van": "V1",
+                "stops": [
+                  "D14",
+                  "D15",
+                  "D17"
+                ],
+                "serviceStarts": [
+                  50,
+                  59,
+                  67
+                ],
+                "returnMinute": 81
+              },
+              {
+                "van": "V3",
+                "stops": [
+                  "D05",
+                  "D07",
+                  "D13"
+                ],
+                "serviceStarts": [
+                  60,
+                  74,
+                  83
+                ],
+                "returnMinute": 93
+              },
+              {
+                "van": "V4",
+                "stops": [
+                  "D06",
+                  "D16",
+                  "D18"
+                ],
+                "serviceStarts": [
+                  48,
+                  73,
+                  82
+                ],
+                "returnMinute": 91
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

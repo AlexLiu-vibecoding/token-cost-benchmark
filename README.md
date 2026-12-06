@@ -10,6 +10,7 @@ Compare OpenAI, Anthropic, Google Gemini, and DeepSeek by **cost per correct tas
 - The **long-task suite** follows a synthetic marketplace month-end close in Simplified Chinese. The model reconciles records over 5 stages, incorporates late corrections, and delivers a final reconciliation. [Long-task suite](benchmarks/tasks-long.json)
 - The **public benchmark sampler** combines 2 ARC-AGI-2 grid reasoning tasks and 2 synthetic tasks adapted from NVIDIA RULER. Each task records its source, upstream revision, license, and adaptations. [Public benchmark sampler](benchmarks/tasks-public.json)
 - The **dispatch challenge** asks for an optimal route plan for three vans and 13 orders after a vehicle breakdown. The answer includes the routes, service times, and objective values. [Dispatch challenge](benchmarks/tasks-challenge.json)
+- The **dispatch replanning suite** has three two-stage scenarios. Each starts with the same dispatch problem, then reveals a breakdown and updated orders or vehicle limits. Completed stops are fixed, and the model must optimize the remaining routes. [Dispatch replanning suite](benchmarks/tasks-replan.json)
 
 ## Quick start
 
@@ -33,6 +34,7 @@ node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
 node src/cli.mjs --tasks benchmarks/tasks-public.json
 node src/cli.mjs --tasks benchmarks/tasks-challenge.json --timeout-ms 120000
+node src/cli.mjs --tasks benchmarks/tasks-replan.json --timeout-ms 180000
 ```
 
 To choose specific models, run `node src/cli.mjs --list-models` and pass the catalog IDs to `--models` as a comma-separated list. A live run with `--models` requires keys for all selected models. Use `--catalog FILE` and `--tasks FILE` to supply custom JSON files, or run with `--help` to see the other options. Run `node --test` for the project tests.

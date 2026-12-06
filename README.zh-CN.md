@@ -10,6 +10,7 @@
 - **长任务题集**是一个简体中文的虚构电商平台月结案例。模型分 5 个阶段核对记录、处理补发的更正，最后提交对账结果。[长任务题集](benchmarks/tasks-long.json)
 - **公开基准精选**收录 2 道 ARC-AGI-2 网格推理题和 2 道改编自 NVIDIA RULER 的纯合成题。每道题都记录来源、上游版本、许可和改编说明。[公开基准精选](benchmarks/tasks-public.json)
 - **配送调度挑战**要求在车辆故障后，为 3 辆车和 13 笔订单制定全局最优方案，并交付路线、服务时间和优化指标。[配送调度挑战](benchmarks/tasks-challenge.json)
+- **配送重规划题集**有三个两轮场景。首轮使用同一道配送题，第二轮才给出车辆故障与订单或运力变更。已完成站点固定，模型需要重新优化剩余路线。[配送重规划题集](benchmarks/tasks-replan.json)
 
 ## 快速开始
 
@@ -33,6 +34,7 @@ node src/cli.mjs --tasks benchmarks/tasks-workflows.json
 node src/cli.mjs --tasks benchmarks/tasks-long.json --timeout-ms 120000
 node src/cli.mjs --tasks benchmarks/tasks-public.json
 node src/cli.mjs --tasks benchmarks/tasks-challenge.json --timeout-ms 120000
+node src/cli.mjs --tasks benchmarks/tasks-replan.json --timeout-ms 180000
 ```
 
 只比较指定模型时，运行 `node src/cli.mjs --list-models` 查找模型 ID，再用 `--models` 传入以逗号分隔的 ID。实测时需为明确选中的每个模型配置 Key。可通过 `--catalog FILE` 和 `--tasks FILE` 指定自定义 JSON，或用 `--help` 查看其余选项。运行 `node --test` 检查项目测试。
